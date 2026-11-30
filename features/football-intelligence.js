@@ -4,7 +4,6 @@ import { archiveHistoricalFixtures, getArchivedTeamMatches, getHistoricalImportS
 import {
   getEspnScoreboard,
   getFootballDataMatches,
-  getSportmonksFixtures,
   getFootballProviderStatus
 } from "./football-providers.js";
 
@@ -55,7 +54,7 @@ export function getFootballIntelligenceStatus() {
     apiFootballConfigured: config.configured,
     apiFootballEnabled,
     apiFootballPaused: !apiFootballEnabled,
-    alternativeProviders: ["ESPN", "Football-data.org", "Sportmonks"],
+    alternativeProviders: ["ESPN", "Football-data.org"],
     providerStatus: getFootballProviderStatus(),
     footballDataConfigured: Boolean(process.env.FOOTBALL_DATA_API_TOKEN),
     firestoreClientInitialized: firestoreAvailable,
@@ -861,25 +860,14 @@ function createFixtureOnlyEvidence(provider, matches, available, homeTeam, awayT
   };
 }
 
-async function collectSportmonksEvidence(homeTeam, awayTeam, fetchImpl) {
-  if (!process.env.SPORTMONKS_API_TOKEN) return null;
-  const now = new Date();
-  const from = new Date(now.getTime() - 42 * 86400000).toISOString().slice(0, 10);
-  const to = new Date(now.getTime() + 14 * 86400000).toISOString().slice(0, 10);
-  const result = await getSportmonksFixtures({ dateFrom: from, dateTo: to, fetchImpl, cache: true });
-  return createFixtureOnlyEvidence("Sportmonks", result.matches, true, homeTeam, awayTeam);
-}
-
 async function collectAvailableProviderEvidence(homeTeam, awayTeam, fetchImpl) {
-  const [espnResult, footballDataResult, sportmonksResult] = await Promise.allSettled([
+  const [espnResult, footballDataResult] = await Promise.allSettled([
     collectEspnEvidence(homeTeam, awayTeam, fetchImpl),
-    collectFootballDataEvidence(homeTeam, awayTeam, fetchImpl),
-    collectSportmonksEvidence(homeTeam, awayTeam, fetchImpl)
+    collectFootballDataEvidence(homeTeam, awayTeam, fetchImpl)
   ]);
   const candidates = [
     espnResult.status === "fulfilled" ? espnResult.value : null,
-    footballDataResult.status === "fulfilled" ? footballDataResult.value : null,
-    sportmonksResult.status === "fulfilled" ? sportmonksResult.value : null
+    footballDataResult.status === "fulfilled" ? footballDataResult.value : null
   ].filter(Boolean);
   return mergeFootballProviderEvidence(candidates);
 }
@@ -938,20 +926,6 @@ async function getConfiguredProviderTeamFixture(teamName, options = {}) {
         const fixture = normalizeUpcomingProviderFixture(match, teamName, "Football-data.org");
         if (fixture) candidates.push(fixture);
       }
-    }
-  }
-
-  const sportmonksLoader = options.getSportmonksFixtures || getSportmonksFixtures;
-  const sportmonksConfigured = Boolean(options.sportmonksConfigured || options.getSportmonksFixtures || process.env.SPORTMONKS_API_TOKEN);
-  if (sportmonksConfigured) {
-    try {
-      const result = await sportmonksLoader({ dateFrom, dateTo, fetchImpl: options.fetchImpl, cache: options.cache !== false });
-      for (const match of Array.isArray(result?.matches) ? result.matches : []) {
-        const fixture = normalizeUpcomingProviderFixture(match, teamName, "Sportmonks");
-        if (fixture) candidates.push(fixture);
-      }
-    } catch (error) {
-      console.warn("Sportmonks next-fixture lookup unavailable:", error.message);
     }
   }
 

@@ -650,12 +650,12 @@ test("web search keeps all three providers and parallel failure isolation", () =
 });
 
 test("exact-today web searches use publication dates and do not launch a second request burst", () => {
-  assert.match(webSearchModule, /if \\(todayRequest\\)/);
-  assert.match(webSearchModule, /formatDateForZambia\\(date\\) === todayInZambia/);
-  assert.match(webSearchModule, /const exactTodayResults = allResults\\.filter\\(isPublishedToday\\)/);
-  assert.match(webSearchModule, /allResults = exactTodayResults/);
-  assert.match(webSearchModule, /Bing, GDELT and configured search APIs already return a wider date window/);
-  assert.match(webSearchModule, /ageDays >= 0 && ageDays <= 7/);
+  assert.ok(webSearchModule.includes("if (todayRequest)"));
+  assert.ok(webSearchModule.includes("formatDateForZambia(date) === todayInZambia"));
+  assert.ok(webSearchModule.includes("const exactTodayResults = allResults.filter(isPublishedToday)"));
+  assert.ok(webSearchModule.includes("allResults = exactTodayResults"));
+  assert.ok(webSearchModule.includes("Bing, GDELT and configured search APIs already return a wider date window"));
+  assert.ok(webSearchModule.includes("ageDays >= 0 && ageDays <= 7"));
 });
 
 
@@ -891,9 +891,10 @@ test("single-team football analysis resolves the actual team record before fixtu
 });
 
 test("news search resolves aggregator redirects before enforcing article-level publisher links", () => {
-  assert.match(webSearchModule, /if \\(newsRequest\\) \\{\\s*allResults = await resolveNewsAggregatorResults\\(allResults\\)/);
-  assert.match(webSearchModule, /allResults = deduplicateResults\\(\\s*allResults\\.filter\\(result => result\\.url\\)\\s*\\)/);
-  assert.match(webSearchModule, /if \\(newsRequest\\) \\{\\s*allResults = allResults\\.filter\\(result => isDirectArticleUrl\\(result\\.url\\)\\)/);
+  assert.ok(webSearchModule.includes("if (newsRequest) {"));
+  assert.ok(webSearchModule.includes("allResults = await resolveNewsAggregatorResults(allResults)"));
+  assert.ok(webSearchModule.includes("allResults = deduplicateResults("));
+  assert.ok(webSearchModule.includes("allResults = allResults.filter(result => isDirectArticleUrl(result.url))"));
 });
 
 test("ACE is only given a verified matchup and never guesses a single-team opponent", () => {

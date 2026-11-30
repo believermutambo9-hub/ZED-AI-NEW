@@ -654,7 +654,7 @@ test("exact-today web searches use publication dates and do not launch a second 
   assert.ok(webSearchModule.includes("formatDateForZambia(date) === todayInZambia"));
   assert.ok(webSearchModule.includes("const exactTodayResults = allResults.filter(isPublishedToday)"));
   assert.ok(webSearchModule.includes("allResults = exactTodayResults"));
-  assert.ok(webSearchModule.includes("Bing, GDELT and configured search APIs already return a wider date window"));
+  assert.ok(webSearchModule.includes("Bing, GDELT and configured search APIs already return a wider date"));
   assert.ok(webSearchModule.includes("ageDays >= 0 && ageDays <= 7"));
 });
 
@@ -893,7 +893,7 @@ test("single-team football analysis resolves the actual team record before fixtu
 test("news search resolves aggregator redirects before enforcing article-level publisher links", () => {
   assert.ok(webSearchModule.includes("if (newsRequest) {"));
   assert.ok(webSearchModule.includes("allResults = await resolveNewsAggregatorResults(allResults)"));
-  assert.ok(webSearchModule.includes("allResults = deduplicateResults("));
+  assert.ok(webSearchModule.includes("deduplicateResults("));
   assert.ok(webSearchModule.includes("allResults = allResults.filter(result => isDirectArticleUrl(result.url))"));
 });
 

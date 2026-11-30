@@ -3,12 +3,14 @@ name: Zed staging checks
 on:
   pull_request:
     branches:
+      - main
       - zed-chatgpt-inspired-refinement
       - football-hub-hardening-20261127
       - zed-reliability-fixes-20261128
   push:
     branches:
       - zed-online-brain-staging
+      - zed-reliability-fixes-20261128
       - 'fix/**'
       - 'feature/**'
 

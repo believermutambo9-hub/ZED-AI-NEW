@@ -45,14 +45,6 @@ const PROVIDERS = Object.freeze({
     minuteSafetyBudget: Number(process.env.SPORTMONKS_PER_MINUTE_LIMIT) || 8,
     configured: Boolean(process.env.SPORTMONKS_API_TOKEN)
   },
-  theSportsDb: {
-    id: "thesportsdb",
-    label: "TheSportsDB",
-    baseUrl: "https://www.thesportsdb.com/api/v1/json/" + (process.env.THESPORTSDB_API_KEY || "123"),
-    dailySafetyBudget: Number(process.env.THESPORTSDB_DAILY_REQUEST_LIMIT) || 300,
-    minuteSafetyBudget: Number(process.env.THESPORTSDB_PER_MINUTE_LIMIT) || 8,
-    configured: true
-  }
 });
 
 const digest = value => createHash("sha256").update(String(value)).digest("hex");
@@ -322,40 +314,4 @@ export async function getSportmonksFixtures({ dateFrom, dateTo, fetchImpl, cache
     fetchImpl, cache, ttlMs: 10 * 60 * 1000
   });
   return { ...result, matches: normalizeSportmonksFixtures(result.data) };
-}
-
-export function normalizeTheSportsDbEvents(payload) {
-  const events = Array.isArray(payload?.events) ? payload.events : [];
-  return events.map(item => {
-    const homeName = String(item?.strHomeTeam || "").trim();
-    const awayName = String(item?.strAwayTeam || "").trim();
-    if (!homeName || !awayName) return null;
-    const rawDate = item.dateEvent || "";
-    const rawTime = item.strTime || "00:00:00";
-    const date = item.dateTimeUTC || item.strTimestamp || null;
-    const rawStatus = String(item.strStatus || "").toUpperCase();
-    const status = /FINISHED|FT|MATCH FINISHED/.test(rawStatus) ? "FT" :
-      /POSTPONED|CANCELLED|ABANDONED/.test(rawStatus) ? rawStatus :
-      date && new Date(date).getTime() > Date.now() ? "NS" : rawStatus || "UNKNOWN";
-    const homeScore = item.intHomeScore === null || item.intHomeScore === "" ? null : Number(item.intHomeScore);
-    const awayScore = item.intAwayScore === null || item.intAwayScore === "" ? null : Number(item.intAwayScore);
-    return {
-      source: "thesportsdb",
-      sourceId: String(item.idEvent || ""),
-      date,
-      status,
-      competition: item.strLeague || null,
-      home: { id: String(item.idHomeTeam || ""), name: homeName },
-      away: { id: String(item.idAwayTeam || ""), name: awayName },
-      score: { home: Number.isFinite(homeScore) ? homeScore : null, away: Number.isFinite(awayScore) ? awayScore : null }
-    };
-  }).filter(item => item?.sourceId && item.date);
-}
-
-export async function getTheSportsDbEvents({ date, fetchImpl, cache = true } = {}) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) throw new Error("A valid TheSportsDB event date is required.");
-  const result = await providerGet("theSportsDb", "eventsday.php", {
-    params: { d: date, s: "Soccer" }, fetchImpl, cache, ttlMs: 10 * 60 * 1000
-  });
-  return { ...result, matches: normalizeTheSportsDbEvents(result.data) };
 }

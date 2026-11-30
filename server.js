@@ -27,7 +27,7 @@ import {
   getFootballRequestType
 } from "./features/football.js";
 
-import { webSearch, isDirectArticleUrl, extractDomain } from "./web-search.js";
+import { webSearch, isDirectArticleUrl, extractDomain, getSearchProviderStatus } from "./web-search.js";
 import { detectLiveDataIntent, getLiveDataForMessage, formatLiveDataEvidence } from "./features/live-data.js";
 
 import {
@@ -1441,6 +1441,9 @@ app.get(
 
       webSearch:
         true,
+
+      searchProviders:
+        getSearchProviderStatus().map(({ id, label, enabled }) => ({ id, label, enabled })),
 
       newsIntelligence:
         true,

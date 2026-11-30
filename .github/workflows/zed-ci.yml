@@ -3,10 +3,16 @@ name: Zed staging checks
 on:
   pull_request:
     branches:
+      - main
       - zed-chatgpt-inspired-refinement
+      - football-hub-hardening-20261127
+      - zed-reliability-fixes-20261128
   push:
     branches:
       - zed-online-brain-staging
+      - zed-reliability-fixes-20261128
+      - 'fix/**'
+      - 'feature/**'
 
 permissions:
   contents: read
@@ -27,3 +33,33 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run syntax checks and tests
         run: npm test
+      - name: Smoke test deployed staging health endpoint
+        if: github.event_name == 'push' && github.ref == 'refs/heads/zed-reliability-fixes-20261128'
+        env:
+          STAGING_HEALTH_URL: https://zed-voice-staging.onrender.com/health
+        run: |
+          for attempt in {1..24}; do
+            status=$(curl --silent --show-error --output /tmp/zed-health.json --write-out "%{http_code}" "$STAGING_HEALTH_URL" || true)
+            if [ "$status" = "200" ]; then
+              break
+            fi
+            echo "Staging health endpoint returned ${status:-no response}; retrying (${attempt}/24)."
+            sleep 5
+          done
+          test "$status" = "200"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const health = JSON.parse(fs.readFileSync("/tmp/zed-health.json", "utf8"));
+          if (!health.ok || health.service !== "zed") throw new Error("Zed health check failed.");
+          if (!health.webSearch || !health.newsIntelligence) throw new Error("Search or news capability is disabled.");
+          if (!health.memory?.ready || !health.memory?.persistentStorage) throw new Error("Persistent memory is not ready.");
+          if (!Array.isArray(health.searchProviders) || !health.searchProviders.some(provider => provider.enabled)) {
+            throw new Error("No web search providers are enabled.");
+          }
+          console.log(JSON.stringify({
+            service: health.service,
+            apiFootballConfigured: health.apiFootball,
+            searchProviders: health.searchProviders.filter(provider => provider.enabled).map(provider => provider.label),
+            persistentStorage: health.memory.persistentStorage
+          }, null, 2));
+          NODE

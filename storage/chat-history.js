@@ -69,7 +69,18 @@ export async function saveChat({ userId, conversationId, title = "New chat", mes
 export async function getChats(userId) {
   const db = getDb();
   const safeUserId = cleanText(userId);
-  if (!db || !safeUserId) return [];
+  if (!safeUserId) {
+    const error = new Error("A valid user is required to load chat history.");
+    error.code = "CHAT_HISTORY_INVALID_USER";
+    throw error;
+  }
+  if (!db) {
+    // Do not turn a Firestore outage into a successful empty history response.
+    // The API route catches this and returns persistent:false to the UI.
+    const error = new Error("Chat history storage is unavailable.");
+    error.code = "CHAT_HISTORY_UNAVAILABLE";
+    throw error;
+  }
 
   const [currentSnapshot, legacyByUserSnapshot, legacyByMetadataSnapshot] = await Promise.all([
     db.collection(COLLECTION).where("userId", "==", safeUserId).get(),

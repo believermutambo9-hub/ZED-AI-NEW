@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { getFirebaseDb } from "../config/firebase-admin.js";
 import { archiveHistoricalFixtures, getArchivedTeamMatches, getHistoricalImportState, saveHistoricalImportState } from "./football-history.js";
+import {
+  getEspnScoreboard,
+  getFootballDataMatches,
+  getFootballProviderStatus
+} from "./football-providers.js";
 
 const API_FOOTBALL_BASE = "https://v3.football.api-sports.io";
 const RAPIDAPI_FOOTBALL_BASE = "https://api-football-v1.p.rapidapi.com/v3";
@@ -43,9 +48,15 @@ export function getFootballIntelligenceStatus() {
   } catch {
     // Firestore is optional for public-data caching; predictions still run without it.
   }
+  const apiFootballEnabled = process.env.API_FOOTBALL_ENABLED === "true";
   return {
-    provider: "API-Football v3",
-    providerConfigured: config.configured,
+    provider: apiFootballEnabled ? "API-Football v3" : "ESPN / Football-data.org",
+    apiFootballConfigured: config.configured,
+    apiFootballEnabled,
+    apiFootballPaused: !apiFootballEnabled,
+    alternativeProviders: ["ESPN", "Football-data.org"],
+    providerStatus: getFootballProviderStatus(),
+    footballDataConfigured: Boolean(process.env.FOOTBALL_DATA_API_TOKEN),
     firestoreClientInitialized: firestoreAvailable,
     fallback: "ACE baseline with explicit low-confidence disclosure"
   };
@@ -399,10 +410,15 @@ function findUpcomingFixture(records, homeId, awayId) {
     const date = new Date(fixture.date || "").getTime();
     const teams = item?.teams || {};
     const status = String(fixture.status?.short || "").toUpperCase();
-    return Number(teams.home?.id) === homeId &&
-      Number(teams.away?.id) === awayId &&
+    const fixtureHomeId = Number(teams.home?.id);
+    const fixtureAwayId = Number(teams.away?.id);
+    // H2H lookup order is not a guarantee of the next fixture's home/away order.
+    // Match the two clubs in either orientation; the fixture's actual venue order
+    // is retained from the provider response.
+    return ((fixtureHomeId === homeId && fixtureAwayId === awayId) ||
+      (fixtureHomeId === awayId && fixtureAwayId === homeId)) &&
       Number.isFinite(date) && date > now &&
-      (status === "NS" || status === "TBD" || status === "PST");
+      (status === "NS" || status === "TBD");
   });
   candidates.sort((a, b) => new Date(a.fixture.date) - new Date(b.fixture.date));
   return candidates[0] || null;
@@ -495,6 +511,367 @@ export function extractMatchWinnerOdds(records, homeTeamName, awayTeamName) {
   return null;
 }
 
+
+const ESPN_LEAGUES = String(process.env.ESPN_SOCCER_LEAGUES || "eng.1,esp.1,ita.1,ger.1,fra.1,uefa.champions")
+  .split(",").map(value => value.trim()).filter(value => /^[-a-z0-9.]+$/i.test(value)).slice(0, 8);
+function normalizeExternalTeamName(value = "") {
+  return String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[.]/g, "").replace(/\b(fc|cf|sc|afc|club|ac|ssc|as|rb|cd)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+}
+function toInternalEspnFixture(match) {
+  const status = String(match.status || "").toUpperCase();
+  const finished = /FINAL|FULL.?TIME|STATUS_FINAL/.test(status);
+  const scheduled = /SCHEDULED|PRE.?GAME|STATUS_SCHEDULED/.test(status);
+  return {
+    fixture: { id: match.sourceId, date: match.date, status: { short: finished ? "FT" : scheduled ? "NS" : status }, venue: {} },
+    league: { name: match.competition || "Competition not supplied", country: "" },
+    teams: { home: { id: Number(match.home.id), name: match.home.name }, away: { id: Number(match.away.id), name: match.away.name } },
+    goals: { home: match.score.home, away: match.score.away }
+  };
+}
+async function settleWithConcurrency(items, concurrency, task) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const worker = async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      try {
+        results[index] = { status: "fulfilled", value: await task(items[index]) };
+      } catch (reason) {
+        results[index] = { status: "rejected", reason };
+      }
+    }
+  };
+  const workers = Math.max(1, Math.min(items.length, Number(concurrency) || 1));
+  await Promise.all(Array.from({ length: workers }, worker));
+  return results;
+}
+
+async function collectEspnEvidence(homeTeam, awayTeam, fetchImpl) {
+  if (!ESPN_LEAGUES.length) return null;
+  const now = new Date();
+  const from = new Date(now.getTime() - 42 * 86400000);
+  const to = new Date(now.getTime() + 120 * 86400000);
+  const fmt = date => date.toISOString().slice(0, 10).replace(/-/g, "");
+  const dateRange = fmt(from) + "-" + fmt(to);
+  const settled = await settleWithConcurrency(ESPN_LEAGUES, 2, league =>
+    getEspnScoreboard({ league, date: dateRange, fetchImpl, cache: true })
+  );
+  const all = settled.flatMap(item => item.status === "fulfilled" ? item.value.matches : []);
+  const homeName = normalizeExternalTeamName(homeTeam);
+  const awayName = normalizeExternalTeamName(awayTeam);
+  const matching = all.filter(item => {
+    const fixtureHome = normalizeExternalTeamName(item.home.name);
+    const fixtureAway = normalizeExternalTeamName(item.away.name);
+    return (fixtureHome === homeName && fixtureAway === awayName) ||
+      (fixtureHome === awayName && fixtureAway === homeName);
+  });
+  const nowMs = now.getTime();
+  const upcoming = matching.filter(item => new Date(item.date).getTime() > nowMs &&
+    /SCHEDULED|PRE.?GAME|STATUS_SCHEDULED/i.test(item.status))
+    .sort((a,b) => new Date(a.date)-new Date(b.date))[0];
+  const sample = upcoming || matching[0];
+  const homeId = Number(sample?.home.id), awayId = Number(sample?.away.id);
+  const available = settled.some(item => item.status === "fulfilled");
+  if (!Number.isFinite(homeId) || !Number.isFinite(awayId)) return {
+    provider:"ESPN", providerAvailable:available, providerConfigured:true, fixture:null, home:null, away:null,
+    sampleMatchesCount:0, hasTeamRatings:false, hasWebIntelligence:false, injuries:[], injuriesChecked:false,
+    marketOdds:null, missingInputs:["ESPN did not return a matching fixture for the requested home/away pairing."],
+    sources: available ? ["ESPN"] : []
+  };
+  const mapped = all.map(toInternalEspnFixture);
+  const cutoff = upcoming ? new Date(upcoming.date).getTime() : nowMs;
+  const recent = id => mapped.map(normalizeFinishedFixture).filter(Boolean)
+    .filter(match => (match.homeId === id || match.awayId === id) && new Date(match.date).getTime() < cutoff)
+    .sort((a,b) => new Date(b.date)-new Date(a.date)).slice(0,HISTORY_LIMIT);
+  const homeMatches = recent(homeId), awayMatches = recent(awayId);
+  const home = deriveTeamStrength(homeMatches, homeId, upcoming?.date);
+  const away = deriveTeamStrength(awayMatches, awayId, upcoming?.date);
+  const h2h = summarizeHeadToHead(mapped.filter(item => {
+    const h=Number(item.teams.home.id), a=Number(item.teams.away.id);
+    return (h===homeId && a===awayId)||(h===awayId && a===homeId);
+  }), homeId, upcoming?.date);
+  const missingInputs = [];
+  if (!upcoming) missingInputs.push("ESPN did not verify an upcoming fixture for this exact home/away pairing.");
+  if (!home || home.matchesPlayed < MIN_RATING_MATCHES) missingInputs.push("ESPN supplied fewer than five completed home-team matches in the 42-day lookback.");
+  if (!away || away.matchesPlayed < MIN_RATING_MATCHES) missingInputs.push("ESPN supplied fewer than five completed away-team matches in the 42-day lookback.");
+  if (!h2h.sampleCount) missingInputs.push("No recent head-to-head result was found in the ESPN match window.");
+  missingInputs.push("ESPN does not supply the fixture-specific injury, confirmed lineup, or bookmaker odds evidence required here.");
+  missingInputs.push("Travel distance and midweek continental congestion are unverified; no travel-fatigue adjustment was applied.");
+  return {
+    provider:"ESPN", providerAvailable:available, providerConfigured:true,
+    providerSampleCount:{home:home?.matchesPlayed||0,away:away?.matchesPlayed||0}, home, away,
+    fixture:upcoming ? { id:upcoming.sourceId, kickoffTime:new Date(upcoming.date).toISOString(),
+      competition:upcoming.competition||"Competition not supplied", country:"", venue:"",
+      status:"NS", homeTeam:upcoming.home.name, awayTeam:upcoming.away.name } : null,
+    h2h, lineups:[], lineupsChecked:false,
+    sampleMatchesCount:Math.min(home?.matchesPlayed||0,away?.matchesPlayed||0),
+    hasTeamRatings:Boolean(home&&away&&home.matchesPlayed>=MIN_RATING_MATCHES&&away.matchesPlayed>=MIN_RATING_MATCHES),
+    hasWebIntelligence:false, injuries:[], injuriesChecked:false, marketOdds:null, missingInputs,
+    dataRetrievedAt:new Date().toISOString(), sources:["ESPN"]
+  };
+}
+
+
+const FOOTBALL_DATA_COMPETITIONS = String(process.env.FOOTBALL_DATA_COMPETITIONS || "PL,PD,SA,BL1,FL1,CL")
+  .split(",").map(value => value.trim()).filter(value => /^[A-Z0-9_]+$/i.test(value)).slice(0, 8);
+
+async function collectFootballDataEvidence(homeTeam, awayTeam, fetchImpl) {
+  if (!process.env.FOOTBALL_DATA_API_TOKEN || !FOOTBALL_DATA_COMPETITIONS.length) return null;
+  const now = new Date();
+  const dateFrom = new Date(now.getTime() - 42 * 86400000).toISOString().slice(0, 10);
+  const dateTo = new Date(now.getTime() + 14 * 86400000).toISOString().slice(0, 10);
+  const settled = await settleWithConcurrency(FOOTBALL_DATA_COMPETITIONS, 2, competitionCode =>
+    getFootballDataMatches({ competitionCode, dateFrom, dateTo, fetchImpl, cache: true })
+  );
+  const records = settled.flatMap(item => item.status === "fulfilled" ? item.value.matches : []);
+  const available = settled.some(item => item.status === "fulfilled");
+  const homeName = normalizeExternalTeamName(homeTeam);
+  const awayName = normalizeExternalTeamName(awayTeam);
+  const matching = records.filter(item => {
+    const fixtureHome = normalizeExternalTeamName(item.home.name);
+    const fixtureAway = normalizeExternalTeamName(item.away.name);
+    return (fixtureHome === homeName && fixtureAway === awayName) ||
+      (fixtureHome === awayName && fixtureAway === homeName);
+  });
+  const nowMs = now.getTime();
+  const upcoming = matching.filter(item => new Date(item.date).getTime() > nowMs &&
+    /SCHEDULED|TIMED/i.test(item.status))
+    .sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+  const sample = upcoming || matching[0];
+  const homeId = Number(sample?.home.id);
+  const awayId = Number(sample?.away.id);
+  if (!Number.isInteger(homeId) || !Number.isInteger(awayId)) return {
+    provider: "Football-data.org", providerAvailable: available, providerConfigured: true,
+    fixture: null, home: null, away: null, sampleMatchesCount: 0, hasTeamRatings: false,
+    hasWebIntelligence: false, injuries: [], injuriesChecked: false, marketOdds: null,
+    missingInputs: ["Football-data.org did not return a matching fixture in the configured competitions."],
+    sources: ["Football-data.org"]
+  };
+  const mapped = records.map(match => {
+    const status = String(match.status || "").toUpperCase();
+    return {
+      fixture: { id: match.sourceId, date: match.date, status: { short: status === "FINISHED" ? "FT" : status === "SCHEDULED" || status === "TIMED" ? "NS" : status }, venue: {} },
+      league: { name: match.competition || "Competition not supplied", country: "" },
+      teams: { home: { id: Number(match.home.id), name: match.home.name }, away: { id: Number(match.away.id), name: match.away.name } },
+      goals: { home: match.score.home, away: match.score.away }
+    };
+  });
+  const cutoff = upcoming ? new Date(upcoming.date).getTime() : nowMs;
+  const recent = teamId => {
+    const unique = new Map();
+    for (const match of mapped.map(normalizeFinishedFixture).filter(Boolean)) {
+      if (match.homeId !== teamId && match.awayId !== teamId) continue;
+      if (new Date(match.date).getTime() >= cutoff) continue;
+      unique.set(String(match.id), match);
+    }
+    return [...unique.values()].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, HISTORY_LIMIT);
+  };
+  const homeMatches = recent(homeId), awayMatches = recent(awayId);
+  const home = deriveTeamStrength(homeMatches, homeId, upcoming?.date);
+  const away = deriveTeamStrength(awayMatches, awayId, upcoming?.date);
+  const h2h = summarizeHeadToHead(mapped.filter(item =>
+    (Number(item.teams.home.id) === homeId && Number(item.teams.away.id) === awayId) ||
+    (Number(item.teams.home.id) === awayId && Number(item.teams.away.id) === homeId)
+  ), homeId, upcoming?.date);
+  const missingInputs = [];
+  if (!upcoming) missingInputs.push("Football-data.org did not verify an upcoming fixture for this exact home/away pairing.");
+  if (!home || home.matchesPlayed < MIN_RATING_MATCHES) missingInputs.push("Fewer than five completed home-team matches were available from Football-data.org.");
+  if (!away || away.matchesPlayed < MIN_RATING_MATCHES) missingInputs.push("Fewer than five completed away-team matches were available from Football-data.org.");
+  if (!h2h.sampleCount) missingInputs.push("No recent head-to-head result was found in Football-data.org data.");
+  missingInputs.push("Football-data.org does not provide the fixture-specific injury, confirmed lineup, or bookmaker odds evidence required here.");
+  return {
+    provider: "Football-data.org", providerAvailable: available, providerConfigured: true,
+    providerSampleCount: { home: home?.matchesPlayed || 0, away: away?.matchesPlayed || 0 },
+    home, away, fixture: upcoming ? {
+      id: "football-data.org:" + upcoming.sourceId,
+      kickoffTime: new Date(upcoming.date).toISOString(),
+      competition: upcoming.competition || "Competition not supplied",
+      country: "", venue: "", status: "NS",
+      homeTeam: upcoming.home.name, awayTeam: upcoming.away.name, source: "football-data.org"
+    } : null,
+    h2h, lineups: [], lineupsChecked: false,
+    sampleMatchesCount: Math.min(home?.matchesPlayed || 0, away?.matchesPlayed || 0),
+    hasTeamRatings: Boolean(home && away && home.matchesPlayed >= MIN_RATING_MATCHES && away.matchesPlayed >= MIN_RATING_MATCHES),
+    hasWebIntelligence: false, injuries: [], injuriesChecked: false, marketOdds: null,
+    missingInputs, dataRetrievedAt: new Date().toISOString(), sources: ["Football-data.org"]
+  };
+}
+
+function evidenceCompleteness(item) {
+  if (!item) return -1;
+  return (item.fixture ? 4 : 0) + (item.hasTeamRatings ? 4 : 0) +
+    Math.min(3, Number(item.sampleMatchesCount) || 0) + (item.h2h?.sampleCount ? 1 : 0);
+}
+
+const evidenceTeamKey = value => normalizeFootballName(value || "");
+
+function sameVerifiedFixture(first, second) {
+  if (!first || !second) return false;
+  const sameTeams = evidenceTeamKey(first.homeTeam) === evidenceTeamKey(second.homeTeam) &&
+    evidenceTeamKey(first.awayTeam) === evidenceTeamKey(second.awayTeam);
+  const firstTime = new Date(first.kickoffTime || "").getTime();
+  const secondTime = new Date(second.kickoffTime || "").getTime();
+  return sameTeams && Number.isFinite(firstTime) && Number.isFinite(secondTime) &&
+    Math.abs(firstTime - secondTime) <= 5 * 60 * 1000;
+}
+
+/**
+ * Merge provider fields without silently overwriting disagreements. Numerical
+ * team-form estimates are selected independently per side from the source with
+ * the largest sample; fixture identity requires cross-source agreement.
+ * Every selected field records its source in evidenceProvenance.
+ */
+export function mergeFootballProviderEvidence(candidates = []) {
+  const valid = candidates.filter(item => item && item.provider);
+  if (!valid.length) return null;
+  const ranked = [...valid].sort((a, b) => evidenceCompleteness(b) - evidenceCompleteness(a));
+  const availableProviders = [...new Set(valid.filter(item => item.providerAvailable).map(item => item.provider))];
+  const provenance = {};
+  const result = {
+    provider: availableProviders.length > 1 ? "Multi-source football evidence" : (ranked[0].provider || "Unknown"),
+    providerConfigured: valid.some(item => item.providerConfigured),
+    providerAvailable: valid.some(item => item.providerAvailable),
+    availableProviders,
+    sources: [...new Set(valid.flatMap(item => item.sources || [item.provider]))],
+    fixture: null,
+    fixtureConflict: false,
+    home: null,
+    away: null,
+    h2h: null,
+    marketOdds: null,
+    injuries: [],
+    injuriesChecked: false,
+    lineups: [],
+    lineupsChecked: false,
+    sampleMatchesCount: 0,
+    hasTeamRatings: false,
+    hasWebIntelligence: false,
+    missingInputs: [...new Set(valid.flatMap(item => item.missingInputs || []))],
+    dataRetrievedAt: new Date().toISOString(),
+    evidenceProvenance: provenance
+  };
+
+  const fixtures = valid.filter(item => item.fixture).map(item => ({ provider: item.provider, value: item.fixture }));
+  if (fixtures.length) {
+    const reference = fixtures[0];
+    const conflicts = fixtures.some(item => !sameVerifiedFixture(reference.value, item.value));
+    result.fixtureConflict = conflicts;
+    if (!conflicts) {
+      result.fixture = reference.value;
+      provenance.fixture = fixtures.map(item => item.provider);
+    } else {
+      result.missingInputs.push("Providers returned conflicting fixture identity or kickoff times; fixture verification was withheld.");
+    }
+  }
+
+  for (const side of ["home", "away"]) {
+    const options = valid.filter(item => item[side]).sort((a, b) =>
+      (Number(b[side].matchesPlayed) || 0) - (Number(a[side].matchesPlayed) || 0));
+    if (options.length) {
+      result[side] = options[0][side];
+      provenance[side] = options[0].provider;
+    }
+  }
+  result.hasTeamRatings = Boolean(
+    result.home &&
+    result.away &&
+    (Number(result.home.matchesPlayed) || 0) >= MIN_RATING_MATCHES &&
+    (Number(result.away.matchesPlayed) || 0) >= MIN_RATING_MATCHES
+  );
+  result.sampleMatchesCount = Math.min(
+    Number(result.home?.matchesPlayed) || 0,
+    Number(result.away?.matchesPlayed) || 0
+  );
+
+  const h2hOptions = valid.filter(item => item.h2h?.sampleCount).sort((a, b) =>
+    Number(b.h2h.sampleCount) - Number(a.h2h.sampleCount));
+  if (h2hOptions.length) {
+    result.h2h = h2hOptions[0].h2h;
+    provenance.h2h = h2hOptions[0].provider;
+  }
+  const oddsOptions = valid.filter(item => item.marketOdds);
+  if (oddsOptions.length) {
+    result.marketOdds = oddsOptions[0].marketOdds;
+    provenance.marketOdds = oddsOptions[0].provider;
+  }
+  const injuryOptions = valid.filter(item => item.injuriesChecked);
+  if (injuryOptions.length) {
+    result.injuries = injuryOptions.flatMap(item => item.injuries || []);
+    result.injuriesChecked = true;
+    provenance.injuries = injuryOptions.map(item => item.provider);
+  }
+  const lineupOptions = valid.filter(item => item.lineupsChecked);
+  if (lineupOptions.length) {
+    result.lineups = lineupOptions.flatMap(item => item.lineups || []);
+    result.lineupsChecked = true;
+    provenance.lineups = lineupOptions.map(item => item.provider);
+  }
+  result.hasWebIntelligence = valid.some(item => item.hasWebIntelligence);
+  result.missingInputs = [...new Set(result.missingInputs)];
+  return result;
+}
+
+function createFixtureOnlyEvidence(provider, matches, available, homeTeam, awayTeam) {
+  const homeName = normalizeExternalTeamName(homeTeam);
+  const awayName = normalizeExternalTeamName(awayTeam);
+  const matching = (Array.isArray(matches) ? matches : []).filter(item => {
+    const home = normalizeExternalTeamName(item.home?.name);
+    const away = normalizeExternalTeamName(item.away?.name);
+    return home === homeName && away === awayName;
+  });
+  const now = Date.now();
+  const upcoming = matching.filter(item =>
+    Number.isFinite(new Date(item.date || "").getTime()) &&
+    new Date(item.date).getTime() > now &&
+    String(item.status || "").toUpperCase() === "NS"
+  ).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+  return {
+    provider,
+    providerAvailable: Boolean(available),
+    providerConfigured: true,
+    fixture: upcoming ? {
+      id: provider.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ":" + upcoming.sourceId,
+      kickoffTime: new Date(upcoming.date).toISOString(),
+      competition: upcoming.competition || "Competition not supplied",
+      country: "",
+      venue: "",
+      status: "NS",
+      homeTeam: upcoming.home.name,
+      awayTeam: upcoming.away.name,
+      source: provider
+    } : null,
+    home: null,
+    away: null,
+    h2h: null,
+    marketOdds: null,
+    injuries: [],
+    injuriesChecked: false,
+    lineups: [],
+    lineupsChecked: false,
+    sampleMatchesCount: 0,
+    hasTeamRatings: false,
+    hasWebIntelligence: false,
+    missingInputs: upcoming ? [] : [provider + " did not verify this exact upcoming fixture with a reliable kickoff timestamp."],
+    dataRetrievedAt: new Date().toISOString(),
+    sources: available ? [provider] : []
+  };
+}
+
+async function collectAvailableProviderEvidence(homeTeam, awayTeam, fetchImpl) {
+  const [espnResult, footballDataResult] = await Promise.allSettled([
+    collectEspnEvidence(homeTeam, awayTeam, fetchImpl),
+    collectFootballDataEvidence(homeTeam, awayTeam, fetchImpl)
+  ]);
+  const candidates = [
+    espnResult.status === "fulfilled" ? espnResult.value : null,
+    footballDataResult.status === "fulfilled" ? footballDataResult.value : null
+  ].filter(Boolean);
+  return mergeFootballProviderEvidence(candidates);
+}
+
 function mapInjuries(records, homeId, awayId) {
   return (Array.isArray(records) ? records : []).map(item => ({
     teamId: Number(item?.team?.id) || null,
@@ -505,12 +882,229 @@ function mapInjuries(records, homeId, awayId) {
   })).filter(item => item.team !== "UNKNOWN");
 }
 
+/**
+ * Resolve a single club's next scheduled fixture before asking ACE to analyse
+ * it. The opponent is always taken from a provider response, never guessed.
+ */
+function normalizeUpcomingProviderFixture(match, teamName, source, nowMs = Date.now()) {
+  const homeTeam = String(match?.home?.name || "").trim();
+  const awayTeam = String(match?.away?.name || "").trim();
+  const kickoff = new Date(match?.date || "").getTime();
+  const status = String(match?.status || "").toUpperCase();
+  const scheduled = /^(NS|TBD|SCHEDULED|TIMED|NOT.?STARTED|PRE.?GAME|PRE.?EVENT|STATUS_SCHEDULED)$/.test(status);
+  const wanted = normalizeFootballName(teamName);
+  if (!homeTeam || !awayTeam || !scheduled || !Number.isFinite(kickoff) || kickoff <= nowMs) return null;
+  if (normalizeFootballName(homeTeam) !== wanted && normalizeFootballName(awayTeam) !== wanted) return null;
+  return {
+    id: String(match?.sourceId || match?.id || ""),
+    kickoffTime: new Date(kickoff).toISOString(),
+    competition: String(match?.competition || "Competition not supplied"),
+    homeTeam,
+    awayTeam,
+    source
+  };
+}
+
+async function getConfiguredProviderTeamFixture(teamName, options = {}) {
+  const now = new Date();
+  const dateFrom = new Date(now.getTime() - 86400000).toISOString().slice(0, 10);
+  const dateTo = new Date(now.getTime() + 120 * 86400000).toISOString().slice(0, 10);
+  const candidates = [];
+
+  const footballDataLoader = options.getFootballDataMatches || getFootballDataMatches;
+  const footballDataConfigured = Boolean(options.footballDataConfigured || options.getFootballDataMatches || process.env.FOOTBALL_DATA_API_TOKEN);
+  if (footballDataConfigured) {
+    const competitions = Array.isArray(options.footballDataCompetitions) && options.footballDataCompetitions.length
+      ? options.footballDataCompetitions
+      : FOOTBALL_DATA_COMPETITIONS;
+    const settled = await settleWithConcurrency(competitions, 2, competitionCode => footballDataLoader({
+      competitionCode, dateFrom, dateTo, fetchImpl: options.fetchImpl, cache: options.cache !== false
+    }));
+    for (const item of settled) {
+      if (item.status !== "fulfilled") continue;
+      for (const match of Array.isArray(item.value?.matches) ? item.value.matches : []) {
+        const fixture = normalizeUpcomingProviderFixture(match, teamName, "Football-data.org");
+        if (fixture) candidates.push(fixture);
+      }
+    }
+  }
+
+  return candidates.sort((a, b) => new Date(a.kickoffTime) - new Date(b.kickoffTime))[0] || null;
+}
+
+/**
+ * Resolve one club\'s next scheduled fixture using configured structured feeds.
+ * The opposing club is always taken from a provider response.
+ */
+function apiFootballDateInZambia(date) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Lusaka",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+
+/**
+ * API-Football's free plan rejects the paid-only `next` query parameter.
+ * Use its supported date-window filters instead, then select the earliest
+ * verified NS/TBD fixture in the requested team pairing.
+ */
+async function fetchUpcomingApiFixture(teamId, options = {}, opponentId = null) {
+  const now = Date.now();
+  const from = apiFootballDateInZambia(new Date(now));
+  const to = apiFootballDateInZambia(new Date(now + 120 * 86400000));
+  const payload = await apiGet("fixtures", {
+    team: teamId,
+    from,
+    to,
+    timezone: "Africa/Lusaka"
+  }, { ...options, ttlMs: 10 * 60 * 1000 });
+
+  const requestedTeamId = Number(teamId);
+  const requestedOpponentId = opponentId === null ? null : Number(opponentId);
+  return payload.response
+    .filter(item => {
+      const date = new Date(item?.fixture?.date || "").getTime();
+      const status = String(item?.fixture?.status?.short || "").toUpperCase();
+      const homeId = Number(item?.teams?.home?.id);
+      const awayId = Number(item?.teams?.away?.id);
+      const includesTeam = homeId === requestedTeamId || awayId === requestedTeamId;
+      const includesOpponent = requestedOpponentId === null ||
+        (homeId === requestedTeamId && awayId === requestedOpponentId) ||
+        (awayId === requestedTeamId && homeId === requestedOpponentId);
+      return Number.isFinite(date) && date > now &&
+        (status === "NS" || status === "TBD") &&
+        includesTeam && includesOpponent &&
+        item?.teams?.home?.name && item?.teams?.away?.name &&
+        Number.isInteger(homeId) && Number.isInteger(awayId);
+    })
+    .sort((a, b) => new Date(a.fixture.date) - new Date(b.fixture.date))[0] || null;
+}
+
+function normalizeVerifiedApiFixture(verifiedFixture, homeId, awayId, homeTeam, awayTeam) {
+  if (!verifiedFixture || verifiedFixture.source !== "API-Football v3") return null;
+
+  const fixtureId = Number(verifiedFixture.id);
+  const fixtureHomeId = Number(verifiedFixture.homeId);
+  const fixtureAwayId = Number(verifiedFixture.awayId);
+  const kickoffTime = new Date(verifiedFixture.kickoffTime || "").getTime();
+  const status = String(verifiedFixture.status || "NS").toUpperCase();
+  const requestedNames = [normalizeFootballName(homeTeam), normalizeFootballName(awayTeam)].sort();
+  const fixtureNames = [
+    normalizeFootballName(verifiedFixture.homeTeam || ""),
+    normalizeFootballName(verifiedFixture.awayTeam || "")
+  ].sort();
+  const idsMatch = (fixtureHomeId === homeId && fixtureAwayId === awayId) ||
+    (fixtureHomeId === awayId && fixtureAwayId === homeId);
+
+  if (!Number.isSafeInteger(fixtureId) || fixtureId <= 0 ||
+      !Number.isInteger(fixtureHomeId) || !Number.isInteger(fixtureAwayId) ||
+      !idsMatch || !Number.isFinite(kickoffTime) || kickoffTime <= Date.now() ||
+      !["NS", "TBD"].includes(status) ||
+      !requestedNames[0] || !requestedNames[1] ||
+      requestedNames[0] !== fixtureNames[0] || requestedNames[1] !== fixtureNames[1]) {
+    return null;
+  }
+
+  return {
+    fixture: {
+      id: fixtureId,
+      date: new Date(kickoffTime).toISOString(),
+      status: { short: status },
+      venue: { name: String(verifiedFixture.venue || "") }
+    },
+    league: {
+      name: String(verifiedFixture.competition || "Competition not supplied"),
+      country: String(verifiedFixture.country || "")
+    },
+    teams: {
+      home: { id: fixtureHomeId, name: String(verifiedFixture.homeTeam) },
+      away: { id: fixtureAwayId, name: String(verifiedFixture.awayTeam) }
+    }
+  };
+}
+
+/**
+ * Resolve one club's next scheduled fixture using configured structured feeds.
+ * The opposing club is always taken from a provider response.
+ */
+export async function getUpcomingTeamFixture(teamName, options = {}) {
+  const wanted = normalizeFootballName(teamName);
+  if (!wanted) return null;
+
+  if (process.env.API_FOOTBALL_ENABLED === "true" &&
+      (options.apiKey || process.env.API_FOOTBALL_KEY || process.env.RAPIDAPI_KEY)) {
+    try {
+      const team = await findTeam(teamName, options);
+      if (team?.team?.id) {
+        const upcoming = await fetchUpcomingApiFixture(team.team.id, options);
+        if (upcoming) return {
+          id: Number(upcoming.fixture.id),
+          homeId: Number(upcoming.teams.home.id),
+          awayId: Number(upcoming.teams.away.id),
+          kickoffTime: new Date(upcoming.fixture.date).toISOString(),
+          competition: upcoming.league?.name || "Competition not supplied",
+          country: upcoming.league?.country || "",
+          venue: upcoming.fixture?.venue?.name || "",
+          status: String(upcoming.fixture?.status?.short || "NS").toUpperCase(),
+          homeTeam: upcoming.teams.home.name,
+          awayTeam: upcoming.teams.away.name,
+          source: "API-Football v3"
+        };
+      } else {
+        console.warn("API-Football could not resolve a unique team record for:", teamName);
+      }
+    } catch (error) {
+      console.warn("API-Football date-window next-fixture lookup unavailable:", error.message);
+    }
+  }
+
+  // Prefer configured structured alternatives before ESPN. The ESPN endpoint
+  // has returned HTTP 403 to staging and must not block other fixture providers.
+  try {
+    const alternativeFixture = await getConfiguredProviderTeamFixture(teamName, options);
+    if (alternativeFixture) return alternativeFixture;
+  } catch (error) {
+    console.warn("Alternative next-fixture lookup unavailable:", error.message);
+  }
+
+  try {
+    const now = new Date();
+    const end = new Date(now.getTime() + 120 * 86400000);
+    const dateRange = now.toISOString().slice(0, 10).replace(/-/g, "") + "-" + end.toISOString().slice(0, 10).replace(/-/g, "");
+    const settled = await settleWithConcurrency(ESPN_LEAGUES, 2, league =>
+      getEspnScoreboard({ league, date: dateRange, fetchImpl: options.fetchImpl, cache: options.cache !== false })
+    );
+    const matches = settled.flatMap(item => item.status === "fulfilled" ? item.value.matches : []);
+    const fixture = matches.filter(item => {
+      const date = new Date(item.date || "").getTime();
+      const status = String(item.status || "").toUpperCase();
+      const home = normalizeExternalTeamName(item.home?.name || "");
+      const away = normalizeExternalTeamName(item.away?.name || "");
+      return Number.isFinite(date) && date > Date.now() && (home === wanted || away === wanted) &&
+        /SCHEDULED|PRE.?GAME|STATUS_SCHEDULED|PRE.?EVENT/i.test(status);
+    }).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+    if (fixture) return {
+      id: fixture.sourceId, kickoffTime: new Date(fixture.date).toISOString(),
+      competition: fixture.competition || "Competition not supplied",
+      homeTeam: fixture.home.name, awayTeam: fixture.away.name, source: "ESPN public fixtures"
+    };
+  } catch (error) {
+    console.warn("Fallback next-fixture lookup unavailable:", error.message);
+  }
+  return null;
+}
+
 export async function collectFootballEvidence({
   homeTeam,
   awayTeam,
   fetchImpl = globalThis.fetch,
   apiKey,
-  cache = true
+  cache = true,
+  verifiedFixture = null
 } = {}) {
   const empty = {
     provider: "API-Football v3",
@@ -531,8 +1125,12 @@ export async function collectFootballEvidence({
   if (!homeTeam || !awayTeam || normalizeFootballName(homeTeam) === normalizeFootballName(awayTeam)) {
     return { ...empty, missingInputs: ["A valid pair of different teams is required."] };
   }
-  if (!empty.providerConfigured) {
-    return { ...empty, missingInputs: ["API_FOOTBALL_KEY is not configured on the staging service."] };
+  if (!empty.providerConfigured || process.env.API_FOOTBALL_ENABLED !== "true") {
+    try {
+      const alternative = await collectAvailableProviderEvidence(homeTeam, awayTeam, fetchImpl);
+      if (alternative) return alternative;
+    } catch { /* retain explicit unavailable-source response */ }
+    return { ...empty, providerConfigured: false, missingInputs: ["API-Football is paused; ESPN and Football-data.org evidence could not be retrieved."] };
   }
 
   const options = { fetchImpl, apiKey, cache };
@@ -561,7 +1159,9 @@ export async function collectFootballEvidence({
     let h2hRecords = [];
     let h2hAvailable = false;
     try {
-      const h2hResponse = await apiGet("fixtures/headtohead", { h2h: homeId + "-" + awayId, last: 5, next: 1 }, {
+      // Keep H2H on the last-five path. The free API-Football plan blocks
+      // the `next` parameter, so upcoming fixtures are resolved separately.
+      const h2hResponse = await apiGet("fixtures/headtohead", { h2h: homeId + "-" + awayId, last: 5 }, {
         ...options,
         ttlMs: 20 * 60 * 1000
       });
@@ -570,8 +1170,21 @@ export async function collectFootballEvidence({
     } catch {
       // H2H is supplemental: do not discard valid team-form data if this endpoint is unavailable.
     }
-    const upcoming = findUpcomingFixture(h2hRecords, homeId, awayId);
+
+    let upcoming = findUpcomingFixture(h2hRecords, homeId, awayId);
+    if (!upcoming) {
+      upcoming = normalizeVerifiedApiFixture(verifiedFixture, homeId, awayId, homeTeam, awayTeam);
+    }
+    if (!upcoming) {
+      try {
+        upcoming = await fetchUpcomingApiFixture(homeId, options, awayId);
+      } catch (error) {
+        console.warn("API-Football exact-pair date-window lookup unavailable:", error.message);
+      }
+    }
     const kickoffTime = upcoming?.fixture?.date || null;
+    const fixtureHomeId = upcoming ? Number(upcoming.teams?.home?.id) : homeId;
+    const fixtureAwayId = upcoming ? Number(upcoming.teams?.away?.id) : awayId;
 
     const [homeMatches, awayMatches] = await Promise.all([
       getRecentTeamMatches(homeId, kickoffTime, options),
@@ -580,7 +1193,9 @@ export async function collectFootballEvidence({
 
     const home = deriveTeamStrength(homeMatches, homeId, kickoffTime);
     const away = deriveTeamStrength(awayMatches, awayId, kickoffTime);
-    const h2h = summarizeHeadToHead(h2hRecords, homeId, kickoffTime);
+    const fixtureHomeProfile = fixtureHomeId === homeId ? home : away;
+    const fixtureAwayProfile = fixtureAwayId === awayId ? away : home;
+    const h2h = summarizeHeadToHead(h2hRecords, fixtureHomeId, kickoffTime);
     const fixture = upcoming ? {
       id: Number(upcoming.fixture.id),
       kickoffTime: new Date(upcoming.fixture.date).toISOString(),
@@ -620,7 +1235,7 @@ export async function collectFootballEvidence({
       ]);
       if (settled[0].status === "fulfilled") {
         injuriesChecked = true;
-        injuries = mapInjuries(settled[0].value.response, homeId, awayId);
+        injuries = mapInjuries(settled[0].value.response, fixtureHomeId, fixtureAwayId);
       } else {
         missingInputs.push("Official injury feed could not be checked for this fixture.");
       }
@@ -630,7 +1245,7 @@ export async function collectFootballEvidence({
       if (!marketOdds) missingInputs.push("Comparable bookmaker 1X2 odds were unavailable for this fixture.");
       if (settled[2].status === "fulfilled") {
         lineupsChecked = true;
-        lineups = summarizeLineups(settled[2].value.response, homeId, awayId);
+        lineups = summarizeLineups(settled[2].value.response, fixtureHomeId, fixtureAwayId);
       }
       if (!lineups.length) {
         missingInputs.push("Confirmed starting XIs are not yet available from the provider or are not covered for this competition.");
@@ -644,25 +1259,25 @@ export async function collectFootballEvidence({
       missingInputs.push("Starting-XI information is collected for display, but player-role impact mapping is not yet applied to the statistical model.");
     }
 
-    const ratingsAvailable = Boolean(home && away &&
-      home.matchesPlayed >= MIN_RATING_MATCHES &&
-      away.matchesPlayed >= MIN_RATING_MATCHES);
+    const ratingsAvailable = Boolean(fixtureHomeProfile && fixtureAwayProfile &&
+      fixtureHomeProfile.matchesPlayed >= MIN_RATING_MATCHES &&
+      fixtureAwayProfile.matchesPlayed >= MIN_RATING_MATCHES);
 
     return {
       provider: "API-Football v3",
       providerAvailable: true,
       providerConfigured: true,
       providerSampleCount: {
-        home: home?.matchesPlayed || 0,
-        away: away?.matchesPlayed || 0
+        home: fixtureHomeProfile?.matchesPlayed || 0,
+        away: fixtureAwayProfile?.matchesPlayed || 0
       },
-      home,
-      away,
+      home: fixtureHomeProfile,
+      away: fixtureAwayProfile,
       fixture,
       h2h,
       lineups,
       lineupsChecked,
-      sampleMatchesCount: Math.min(home?.matchesPlayed || 0, away?.matchesPlayed || 0),
+      sampleMatchesCount: Math.min(fixtureHomeProfile?.matchesPlayed || 0, fixtureAwayProfile?.matchesPlayed || 0),
       hasTeamRatings: ratingsAvailable,
       hasWebIntelligence: Boolean(fixture && injuriesChecked),
       injuries,
@@ -673,6 +1288,13 @@ export async function collectFootballEvidence({
       sources: ["API-Football v3"]
     };
   } catch (error) {
+    try {
+      const alternative = await collectAvailableProviderEvidence(homeTeam, awayTeam, fetchImpl);
+      if (alternative?.providerAvailable) {
+        alternative.missingInputs.unshift("API-Football evidence was unavailable; ACE used available alternative football providers.");
+        return alternative;
+      }
+    } catch { /* retain original provider diagnostic */ }
     const reason = error?.code === "FOOTBALL_PROVIDER_RATE_LIMIT"
       ? "API-Football rate limit reached."
       : error?.code === "FOOTBALL_PROVIDER_NOT_CONFIGURED"

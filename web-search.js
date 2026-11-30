@@ -5,7 +5,7 @@ const TZ = "Africa/Lusaka";
 const USER_AGENT =
   "Mozilla/5.0 (compatible; Zed/1.0; +https://zed-ai-h7h4.onrender.com)";
 
-const FETCH_TIMEOUT = 10000;
+const FETCH_TIMEOUT = 6500;
 const MAX_RESULTS = 10;
 
 function cleanText(value = "") {
@@ -100,6 +100,76 @@ function extractDomain(url = "") {
   } catch {
     return "";
   }
+}
+
+const NON_PUBLISHER_HOSTS = new Set([
+  "news.google.com", "google.com", "bing.com", "www.bing.com",
+  "duckduckgo.com", "html.duckduckgo.com"
+]);
+
+function isDirectArticleUrl(url = "") {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    if (!["http:", "https:"].includes(parsed.protocol)) return false;
+    if (NON_PUBLISHER_HOSTS.has(host)) return false;
+    if (!parsed.pathname || parsed.pathname === "/") return false;
+    if (/^\/(search|tag|category)(?:\/|$)/i.test(parsed.pathname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveNewsAggregatorUrl(url = "") {
+  let parsed;
+  try { parsed = new URL(url); } catch { return ""; }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "bing.com") {
+    const destination = parsed.searchParams.get("url") || parsed.searchParams.get("u");
+    if (destination) {
+      const resolved = normalizeUrl(destination);
+      return isDirectArticleUrl(resolved) ? resolved : "";
+    }
+  }
+  if (host !== "news.google.com" && host !== "bing.com") return normalizeUrl(url);
+
+  // Follow only known search-provider wrappers; accept the final publisher
+  // URL only when the redirect chain actually reaches an article-level host.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      signal: controller.signal,
+      headers: { "User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml" }
+    });
+    const finalUrl = normalizeUrl(response.url || "");
+    try { await response.body?.cancel(); } catch { /* response body is not needed */ }
+    return isDirectArticleUrl(finalUrl) ? finalUrl : "";
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function resolveNewsAggregatorResults(results = []) {
+  return Promise.all(results.map(async result => {
+    const url = normalizeUrl(result?.url || "");
+    if (!url) return { ...result, url: "" };
+    if (isDirectArticleUrl(url)) return { ...result, url };
+    const resolved = await resolveNewsAggregatorUrl(url);
+    return { ...result, url: resolved };
+  }));
+}
+
+function isAbsolutePublicationDate(value = "") {
+  const text = String(value || "").trim();
+  if (!text || /\b\d+\s+(second|minute|hour|day|week)s?\s+ago\b/i.test(text) || /^yesterday$/i.test(text)) return false;
+  return /^\d{4}-\d{2}-\d{2}(?:[Tt ][0-9:.+-]+Z?)?$/.test(text) ||
+    /^[A-Z][a-z]{2},?\s+\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4}/.test(text);
 }
 
 function extractImportantQueryWords(query = "") {
@@ -248,21 +318,57 @@ function extractMainTopic(query = "") {
     .trim();
 }
 
+function isFootballNewsTopic(query = "") {
+  return /\b(football|soccer|premier league|champions league|europa league|conference league|la liga|serie a|bundesliga|ligue 1|afcon|caf|arsenal|chelsea|liverpool|manchester united|manchester city|tottenham|newcastle|barcelona|real madrid|bayern|psg|juventus|inter milan|ac milan|zesco united|power dynamos|red arrows|nkana)\b/i.test(cleanText(query));
+}
+
+function isClearlyAmericanFootballResult(result = {}) {
+  const text = [
+    result.title,
+    result.snippet,
+    result.summary,
+    result.description
+  ].map(value => cleanText(value || "")).join(" ").toLowerCase();
+  const AmericanFootball = /\b(nfl|ncaa|college football|high school football|american football|super bowl|touchdowns?|quarterbacks?|gridiron|rivalry week|cfb|bowl game)\b/i;
+  const associationFootball = /\b(soccer|premier league|champions league|europa league|conference league|uefa|fifa|afcon|caf|la liga|serie a|bundesliga|ligue 1|fa cup|world cup|national team|football club|football association|arsenal|chelsea|liverpool|manchester|tottenham|newcastle|barcelona|real madrid|bayern|psg|juventus|inter milan|ac milan|nottingham forest|zesco united|power dynamos|red arrows|nkana|striker|goalkeeper|transfer|manager|match report)\b/i;
+  return AmericanFootball.test(text) && !associationFootball.test(text);
+}
+
 function buildNewsSearchVariants(userQuery = "") {
-  const topic = extractMainTopic(userQuery);
+  const topic = extractMainTopic(userQuery)
+    .replace(/^['’]s\s+/i, "")
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
   if (!topic) return [cleanText(userQuery)];
-
   const variants = [userQuery, topic];
-  if (isNewsRequest(userQuery)) {
+  if (isFootballNewsTopic(userQuery)) {
+    const focusedTopic = topic.replace(/\b(football|soccer)\b/gi, " ").replace(/\s+/g, " ").trim();
     variants.push(
-      `${topic} technology news`,
-      `${topic} latest developments`,
-      `${topic} news today`,
-      `latest ${topic} news`
+      focusedTopic ? focusedTopic + " football soccer news" : "association football soccer news today",
+      "world football soccer headlines match reports today",
+      "Premier League club football news today",
+      "UEFA Champions League Europa League football news",
+      "CAF AFCON African football news",
+      "international soccer national team news"
     );
+  } else if (isNewsRequest(userQuery)) {
+    variants.push(topic + " latest developments", topic + " news today", "latest " + topic + " news");
   }
-
   return [...new Set(variants.map(cleanText).filter(Boolean))];
+}
+
+
+function selectSearchExecutionVariants(variants = [], { broadNews = false, footballNews = false } = {}) {
+  const values = [...new Set((Array.isArray(variants) ? variants : []).map(cleanText).filter(Boolean))];
+  if (values.length <= 3) return values;
+  if (broadNews && footballNews) {
+    const selected = [values[0], values[2] || values[1]];
+    for (const pattern of [/CAF AFCON African football/i, /international soccer national team/i]) {
+      const match = values.find(value => pattern.test(value));
+      if (match) selected.push(match);
+    }
+    return [...new Set(selected)].slice(0, 4);
+  }
+  return values.slice(0, 3);
 }
 
 function parsePublishedDate(value = "") {
@@ -349,6 +455,15 @@ function isLikelyIrrelevant(result, query) {
 
   const combined =
     `${title} ${snippet}`;
+
+  // "Football" means association football in this product's global-news
+  // context. Reject clear US gridiron stories, but accept soccer coverage even
+  // when the headline does not literally contain the word "football".
+  if (isFootballNewsTopic(query)) {
+    if (isClearlyAmericanFootballResult(result)) return true;
+    const associationSignals = /\b(football|soccer|premier league|championship|league one|league two|fa cup|carabao cup|champions league|europa league|conference league|uefa|fifa|afcon|caf|la liga|serie a|bundesliga|ligue 1|world cup|national team|football club|arsenal|chelsea|liverpool|manchester|tottenham|newcastle|barcelona|real madrid|bayern|psg|juventus|inter milan|ac milan|nottingham forest|zesco united|power dynamos|red arrows|nkana|striker|goalkeeper|transfer|match report)\b/i;
+    return !associationSignals.test(combined);
+  }
 
   const words =
     extractImportantQueryWords(query);
@@ -656,6 +771,39 @@ async function searchBingNews(
   }
 }
 
+
+function normalizeBingWebResults(html = "") {
+  const blocks = String(html).split(
+    /<li[^>]+class=["'][^"']*\bb_algo\b[^"']*["'][^>]*>/i
+  ).slice(1);
+  return blocks.map(block => {
+    const match = block.match(
+      /<h2[^>]*>\s*<a[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i
+    );
+    if (!match) return null;
+    const url = normalizeUrl(match[1]);
+    const snippetMatch = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+    return {
+      title: cleanText(match[2]),
+      url,
+      snippet: snippetMatch ? cleanText(snippetMatch[1]) : "",
+      published: "",
+      source: extractDomain(url),
+      provider: "Bing Web"
+    };
+  }).filter(item => item?.title && item.url).slice(0, MAX_RESULTS);
+}
+
+async function searchBingWeb(userQuery) {
+  const url = `https://www.bing.com/search?q=${encodeURIComponent(userQuery)}`;
+  try {
+    return normalizeBingWebResults(await fetchText(url));
+  } catch (error) {
+    console.error("Bing Web search error:", error.message);
+    return [];
+  }
+}
+
 async function searchDuckDuckGo(
   userQuery
 ) {
@@ -737,6 +885,189 @@ async function searchDuckDuckGo(
   }
 }
 
+
+async function fetchJson(url, options = {}, timeoutMs = FETCH_TIMEOUT) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        "User-Agent": USER_AGENT,
+        Accept: "application/json",
+        ...(options.headers || {})
+      }
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function normalizeTavilyResults(payload) {
+  return (Array.isArray(payload?.results) ? payload.results : []).map(item => ({
+    title: cleanText(item?.title || ""),
+    url: item?.url || "",
+    snippet: cleanText(item?.content || item?.raw_content || ""),
+    published: item?.published_date || "",
+    source: extractDomain(item?.url || ""),
+    provider: "Tavily"
+  })).filter(item => item.title && item.url);
+}
+
+function normalizeExaResults(payload) {
+  return (Array.isArray(payload?.results) ? payload.results : []).map(item => ({
+    title: cleanText(item?.title || ""),
+    url: item?.url || "",
+    snippet: cleanText(item?.text || (Array.isArray(item?.highlights) ? item.highlights.join(" ") : "") || item?.summary || ""),
+    published: item?.publishedDate || item?.published_date || "",
+    source: extractDomain(item?.url || ""),
+    provider: "Exa"
+  })).filter(item => item.title && item.url);
+}
+
+function normalizeGdeltResults(payload) {
+  return (Array.isArray(payload?.articles) ? payload.articles : []).map(item => {
+    const rawDate = String(item?.seendate || "");
+    const indexedAt = /^\d{14}$/.test(rawDate)
+      ? rawDate.slice(0, 4) + "-" + rawDate.slice(4, 6) + "-" + rawDate.slice(6, 8) + "T" + rawDate.slice(8, 10) + ":" + rawDate.slice(10, 12) + ":" + rawDate.slice(12, 14) + "Z"
+      : "";
+    return {
+      title: cleanText(item?.title || ""),
+      url: item?.url || "",
+      snippet: cleanText(item?.description || ""),
+      published: "",
+      indexedAt,
+      dateType: "indexed_or_seen",
+      source: cleanText(item?.domain || item?.sourcecountry || ""),
+      provider: "GDELT"
+    };
+  }).filter(item => item.title && item.url);
+}
+
+function normalizeSerperResults(payload, provider = "Serper") {
+  const items = [
+    ...(Array.isArray(payload?.organic) ? payload.organic : []),
+    ...(Array.isArray(payload?.news) ? payload.news : [])
+  ];
+  return items.map(item => {
+    const rawDate = String(item?.datePublished || item?.date || "").trim();
+    const published = isAbsolutePublicationDate(rawDate) ? rawDate : "";
+    return {
+      title: cleanText(item?.title || ""),
+      url: item?.link || item?.url || "",
+      snippet: cleanText(item?.snippet || item?.description || ""),
+      published,
+      dateLabel: published ? "" : rawDate,
+      dateType: published ? "provider_publication_date" : rawDate ? "relative_or_unverified" : "missing",
+      source: cleanText(item?.source || extractDomain(item?.link || item?.url || "")),
+      provider
+    };
+  }).filter(item => item.title && item.url);
+}
+
+async function searchGdelt(query, recentRequest = false) {
+  const params = new URLSearchParams({
+    query,
+    mode: "ArtList",
+    format: "json",
+    maxrecords: "10",
+    sort: "HybridRel",
+    timespan: recentRequest ? "7d" : "30d"
+  });
+  try {
+    const payload = await fetchJson(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`, {}, 4500);
+    return normalizeGdeltResults(payload);
+  } catch (error) {
+    console.warn("GDELT search unavailable:", error.message);
+    return [];
+  }
+}
+
+async function searchTavily(query, newsRequest = false) {
+  const key = process.env.TAVILY_API_KEY;
+  if (!key) return [];
+  try {
+    const payload = await fetchJson("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: key,
+        query,
+        topic: newsRequest ? "news" : "general",
+        search_depth: "basic",
+        max_results: 8,
+        include_answer: false
+      })
+    });
+    return normalizeTavilyResults(payload);
+  } catch (error) {
+    console.warn("Tavily search unavailable:", error.message);
+    return [];
+  }
+}
+
+async function searchExa(query) {
+  const key = process.env.EXA_API_KEY;
+  if (!key) return [];
+  try {
+    const payload = await fetchJson("https://api.exa.ai/search", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": key
+      },
+      body: JSON.stringify({
+        query,
+        type: "fast",
+        numResults: 8,
+        contents: { text: { maxCharacters: 1200 } }
+      })
+    });
+    return normalizeExaResults(payload);
+  } catch (error) {
+    console.warn("Exa search unavailable:", error.message);
+    return [];
+  }
+}
+
+async function searchSerper(query, newsRequest = false) {
+  const key = process.env.SERPER_API_KEY;
+  if (!key) return [];
+  try {
+    const endpoint = newsRequest
+      ? "https://google.serper.dev/news"
+      : "https://google.serper.dev/search";
+    const payload = await fetchJson(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-KEY": key
+      },
+      body: JSON.stringify({ q: query, num: 10, gl: "us", hl: "en" })
+    });
+    return normalizeSerperResults(payload);
+  } catch (error) {
+    console.warn("Serper search unavailable:", error.message);
+    return [];
+  }
+}
+
+export function getSearchProviderStatus() {
+  return [
+    { id: "google-news-rss", label: "Google News RSS", enabled: true, free: true },
+    { id: "bing-web", label: "Bing Web Search", enabled: true, free: true },
+    { id: "bing-news-rss", label: "Bing News RSS", enabled: true, free: true },
+    { id: "duckduckgo", label: "DuckDuckGo", enabled: true, free: true },
+    { id: "gdelt", label: "GDELT", enabled: true, free: true, allowance: "Free global news search; no API key" },
+    { id: "tavily", label: "Tavily", enabled: Boolean(process.env.TAVILY_API_KEY), free: true, allowance: "1,000 credits/month; no card" },
+    { id: "exa", label: "Exa", enabled: Boolean(process.env.EXA_API_KEY), free: true, allowance: "$10 monthly credits; no payment method" },
+    { id: "serper", label: "Serper", enabled: Boolean(process.env.SERPER_API_KEY), free: true, allowance: "2,500 starter queries; no card (one-time free credits)" }
+  ];
+}
+
 function deduplicateResults(
   results
 ) {
@@ -772,13 +1103,42 @@ function deduplicateResults(
 async function runSearchVariant(
   query,
   recentRequest,
-  todayRequest = false
+  todayRequest = false,
+  includeKeyedProviders = false,
+  newsRequest = true,
+  secondaryProvider = "bing"
 ) {
-  const searches = [
-    searchGoogleNews(query, recentRequest, todayRequest),
-    searchBingNews(query, recentRequest, todayRequest),
-    searchDuckDuckGo(query)
-  ];
+  const searches = [];
+  if (newsRequest) {
+    if (includeKeyedProviders) {
+      searches.push(
+        searchGoogleNews(query, recentRequest, todayRequest),
+        searchBingNews(query, recentRequest, todayRequest),
+        searchDuckDuckGo(query)
+      );
+    } else {
+      searches.push(secondaryProvider === "duckduckgo"
+        ? searchDuckDuckGo(query)
+        : searchBingNews(query, recentRequest, todayRequest));
+    }
+    if (includeKeyedProviders) searches.push(searchGdelt(query, recentRequest));
+  } else if (includeKeyedProviders) {
+    searches.push(searchBingWeb(query), searchDuckDuckGo(query));
+  } else {
+    searches.push(secondaryProvider === "duckduckgo"
+      ? searchDuckDuckGo(query)
+      : searchBingWeb(query));
+  }
+
+  // Keyed providers run only for the primary query. Non-primary rewrites use
+  // one fallback source each, avoiding the previous 20-40 request burst.
+  if (includeKeyedProviders) {
+    searches.push(
+      searchTavily(query, newsRequest),
+      searchExa(query),
+      searchSerper(query, newsRequest)
+    );
+  }
 
   const results = await Promise.allSettled(searches);
   const values = results.map(result =>
@@ -786,7 +1146,6 @@ async function runSearchVariant(
       ? result.value
       : []
   );
-
   return values.flat();
 }
 
@@ -826,6 +1185,13 @@ export async function searchWeb(
     newsRequest && (recentRequest || todayRequest)
       ? buildNewsSearchVariants(intentQuery)
       : [intentQuery];
+  const executionVariants =
+    newsRequest && (recentRequest || todayRequest)
+      ? selectSearchExecutionVariants(variants, {
+          broadNews,
+          footballNews: isFootballNewsTopic(intentQuery)
+        })
+      : [intentQuery];
 
   let allResults = [];
 
@@ -837,11 +1203,14 @@ export async function searchWeb(
    */
   const variantResults =
     await Promise.all(
-      variants.map(variant =>
+      executionVariants.map((variant, index) =>
         runSearchVariant(
           variant,
           recentRequest,
-          todayRequest
+          todayRequest,
+          index === 0,
+          newsRequest,
+          index === 2 ? "duckduckgo" : "bing"
         )
       )
     );
@@ -856,48 +1225,66 @@ export async function searchWeb(
         result => ({
           ...result,
           searchVariant:
-            variants[i]
+            executionVariants[i]
         })
       )
     );
   }
 
-  allResults =
-    deduplicateResults(
-      allResults
-    );
-
-  // Exact-date searches can occasionally miss items because Google News'
-  // 24-hour filter is narrower than its indexed publication-date metadata.
-  // If the first pass has no dated stories for the Zambia calendar date,
-  // retry the same topic against the last seven days, then keep only results
-  // whose provider-supplied publication date matches today. Never use
-  // undated DuckDuckGo results to satisfy an exact-date request.
-  if (todayRequest) {
-    const todayInZambia = formatDateForZambia(new Date());
-    const isPublishedToday = result => {
-      const date = parsePublishedDate(result.published || result.pubDate || result.date || "");
-      return date && formatDateForZambia(date) === todayInZambia;
-    };
-
-    if (!allResults.some(isPublishedToday)) {
-      const fallbackResults = await Promise.all(
-        variants.map(variant => runSearchVariant(variant, true, false))
-      );
-      allResults = deduplicateResults([
-        ...allResults,
-        ...fallbackResults.flat()
-      ]);
-    }
-
-    allResults = allResults.filter(isPublishedToday);
+  // Resolve Google/Bing RSS redirect wrappers to their real publisher URLs
+  // before applying the strict article-link policy. Unresolved wrappers remain
+  // excluded rather than being presented as direct article links.
+  if (newsRequest) {
+    allResults = await resolveNewsAggregatorResults(allResults);
   }
 
-  // Apply relevance filtering after all retries so fallback results
-  // cannot bypass the same quality checks as the initial search.
-  allResults = allResults.filter(
-    result => !isLikelyIrrelevant(result, intentQuery)
-  );
+  allResults =
+    deduplicateResults(
+      allResults.filter(result => result.url)
+    );
+
+  // News answers require article-level links, not provider homepages or aggregators.
+  if (newsRequest) {
+    allResults = allResults.filter(result => isDirectArticleUrl(result.url));
+  }
+
+  // Apply topic relevance checks before the exact-date decision. Otherwise an
+  // unrelated same-day item (for example, NCAA football) can suppress the
+  // seven-day fallback even when relevant soccer stories exist.
+  const retainRelevantResult = result => !isLikelyIrrelevant(result, intentQuery);
+  allResults = allResults.filter(retainRelevantResult);
+
+  // Exact-date searches occasionally need a wider retrieval pass. Only
+  // publication dates are used here; provider indexed/seen timestamps are not
+  // publication dates and never satisfy today's-news requests.
+  let recentFallbackUsed = false;
+  let exactTodayResultCount = null;
+  if (todayRequest) {
+    const todayInZambia = formatDateForZambia(new Date());
+    const getPublicationDate = result => parsePublishedDate(
+      result.published || result.pubDate || result.date || ""
+    );
+    const isPublishedToday = result => {
+      const date = getPublicationDate(result);
+      return date && formatDateForZambia(date) === todayInZambia;
+    };
+    // Bing, GDELT and configured search APIs already return a wider date
+    // window. Reuse those results instead of issuing a second burst of the
+    // same provider requests when no item is published today.
+    const exactTodayResults = allResults.filter(isPublishedToday);
+    exactTodayResultCount = exactTodayResults.length;
+    if (exactTodayResults.length) {
+      allResults = exactTodayResults;
+    } else {
+      // Dated last-seven-day stories are an explicit fallback, never labelled as today.
+      allResults = allResults.filter(result => {
+        const date = getPublicationDate(result);
+        const ageDays = daysSince(date);
+        return date && ageDays >= 0 && ageDays <= 7;
+      });
+      recentFallbackUsed = allResults.length > 0;
+    }
+  }
 
   allResults =
     allResults.map(
@@ -944,9 +1331,13 @@ export async function searchWeb(
     newsRequest,
     broadNews,
     searchVariants:
-      variants,
+      executionVariants,
+    providersAvailable: getSearchProviderStatus().filter(item => item.enabled).map(item => item.label),
+    providersUsed: [...new Set(finalResults.map(item => item.provider).filter(Boolean))],
     resultCount:
       finalResults.length,
+    exactTodayResultCount,
+    recentFallbackUsed,
     results:
       finalResults
   };
@@ -992,10 +1383,13 @@ export function formatWebResults(
           );
 
         const published =
-          cleanText(
-            result.published ||
-              ""
-          );
+          cleanText(result.published || "Publication date not verified");
+        const dateLabel = cleanText(result.dateLabel || "");
+        const indexedAt = cleanText(result.indexedAt || "");
+        const provider = cleanText(result.provider || "Unknown provider");
+        const linkStatus = isDirectArticleUrl(url)
+          ? "Article-level URL candidate; page content not independently verified"
+          : "Not a verified direct article URL";
 
         const snippet =
           cleanText(
@@ -1009,10 +1403,14 @@ export function formatWebResults(
           `RESULT ${index + 1}`,
           `Title: ${title}`,
           `Source: ${source}`,
-          `Published: ${published}`,
+          `Publication date: ${published}`,
+          dateLabel ? `Provider date label (not an absolute date): ${dateLabel}` : "",
+          indexedAt ? `Provider indexed/seen time (not publication time): ${indexedAt}` : "",
+          `Provider: ${provider}`,
+          `Link assessment: ${linkStatus}`,
           `URL: ${url}`,
           `Snippet: ${snippet}`
-        ].join("\n");
+        ].filter(Boolean).join("\n");
       }
     )
     .join("\n\n");
@@ -1046,13 +1444,19 @@ ${formatWebResults(
   searchData
 )}
 
-IMPORTANT:
-- Use the supplied search results as evidence.
-- Do not invent news, names, injuries, transfers, scores, dates, or events.
-- For latest/current questions, prefer the newest available evidence.
-- Distinguish confirmed information from reports, speculation, and rumours.
-- If sources disagree, clearly explain the disagreement.
-- Do not claim that a search result proves something that it does not actually say.
+IMPORTANT EVIDENCE RULES:
+- Search-result snippets are leads, not proof that an article was opened or its claims verified.
+- Never call a story or URL verified unless the article page was actually retrieved and its content supports the claim.
+- A provider indexed/seen timestamp is NOT an article publication date. Never convert GDELT seendate into publication time.
+- Relative labels such as "2 hours ago" are not absolute publication dates. State them only as provider labels, not confirmed dates.
+- If publication date is missing or unverified, say so rather than guessing.
+- A provider source label does not prove the linked domain belongs to that publisher. Attribute the actual linked domain; do not credit Bloomberg, Reuters or another publisher unless the URL/page supports it.
+- Never use a homepage, search page or aggregator homepage as a direct article link.
+- Distinguish the article publication date from the date an event happened.
+- Multiple search providers are not automatically independent corroboration. Count distinct publisher domains, not provider names.
+- Distinguish confirmed facts, reports, allegations and speculation.
+- If sources disagree or evidence is thin, explain the limitation and lower confidence.
+- Never invent facts, dates, sources or links, or claim that evidence proves more than it says.
 `;
 }
 
@@ -1088,8 +1492,12 @@ export const buildWebSearchContext =
   getWebSearchContext;
 
 export {
+  buildNewsSearchVariants,
+  selectSearchExecutionVariants,
+  normalizeBingWebResults,
   cleanText,
   isLikelyIrrelevant,
+  isClearlyAmericanFootballResult,
   cleanSearchIntent,
   formatDateForZambia,
   getZambiaDateTime,
@@ -1102,6 +1510,16 @@ export {
   searchGoogleNews,
   searchBingNews,
   searchDuckDuckGo,
+  searchGdelt,
+  searchTavily,
+  searchExa,
+  searchSerper,
+  isDirectArticleUrl,
+  isAbsolutePublicationDate,
+  normalizeTavilyResults,
+  normalizeExaResults,
+  normalizeSerperResults,
+  normalizeGdeltResults,
   deduplicateResults,
   diversifyResults
 };
@@ -1113,5 +1531,6 @@ export default {
   formatWebResults,
   getWebSearchContext,
   buildWebSearchContext,
-  getSearchDateInfo
+  getSearchDateInfo,
+  getSearchProviderStatus
 };

@@ -784,9 +784,11 @@ test("sidebar open and close operations synchronize accessibility attributes", (
   assert.match(sidebar, /function closeSidebar\([\s\S]*?syncSidebarAccessibility\(\)/);
 });
 
-test("health endpoint reports the public app name and safe football-provider status", () => {
+test("health endpoint reports the public app name and safe provider readiness", () => {
   assert.match(server, /service:\s*"zed"/);
   assert.match(server, /apiFootball:\s*Boolean\(process\.env\.API_FOOTBALL_KEY \|\| process\.env\.RAPIDAPI_KEY\)/);
+  assert.match(server, /searchProviders:\s*getSearchProviderStatus\(\)\.map\(\(\{ id, label, enabled \}\) => \(\{ id, label, enabled \}\)\)/);
+  assert.doesNotMatch(server, /searchProviders:[\s\S]{0,250}(?:API_KEY|API_TOKEN)/);
 });
 
 

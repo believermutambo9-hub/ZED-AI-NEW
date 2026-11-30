@@ -4,8 +4,7 @@ import {
   getFootballProviderStatus,
   normalizeEspnEvents,
   normalizeFootballDataMatches,
-  normalizeSportmonksFixtures,
-  normalizeTheSportsDbEvents
+  normalizeSportmonksFixtures
 } from "../features/football-providers.js";
 
 test("provider status keeps ESPN public and football-data.org token-gated", () => {
@@ -52,10 +51,10 @@ test("drops malformed provider records", () => {
   assert.deepEqual(normalizeFootballDataMatches({ matches: [{ id: 1 }] }), []);
 });
 
-test("new provider status is token-gated for Sportmonks and public-key enabled for TheSportsDB", () => {
+test("Sportmonks is token-gated and TheSportsDB is excluded", () => {
   const status = getFootballProviderStatus();
   assert.equal(status.find(item => item.id === "sportmonks").configured, Boolean(process.env.SPORTMONKS_API_TOKEN));
-  assert.equal(status.find(item => item.id === "thesportsdb").configured, true);
+  assert.equal(status.some(item => item.id === "thesportsdb"), false);
 });
 
 test("normalizes Sportmonks fixtures and keeps absent scores null", () => {
@@ -74,35 +73,6 @@ test("normalizes Sportmonks fixtures and keeps absent scores null", () => {
   assert.equal(matches[0].source, "sportmonks");
   assert.equal(matches[0].home.name, "Arsenal");
   assert.equal(matches[0].away.name, "Chelsea");
-  assert.equal(matches[0].score.home, null);
-  assert.equal(matches[0].score.away, null);
-});
-
-test("normalizes TheSportsDB events only when a reliable UTC timestamp exists", () => {
-  const matches = normalizeTheSportsDbEvents({ events: [
-    {
-      idEvent: "event-1",
-      dateTimeUTC: "2026-12-01T18:30:00Z",
-      strStatus: "Not Started",
-      strLeague: "Test League",
-      strHomeTeam: "Arsenal",
-      strAwayTeam: "Chelsea",
-      idHomeTeam: "11",
-      idAwayTeam: "22",
-      intHomeScore: null,
-      intAwayScore: null
-    },
-    {
-      idEvent: "event-2",
-      dateEvent: "2026-12-01",
-      strTime: "18:30:00",
-      strHomeTeam: "Team A",
-      strAwayTeam: "Team B"
-    }
-  ] });
-  assert.equal(matches.length, 1);
-  assert.equal(matches[0].source, "thesportsdb");
-  assert.equal(matches[0].date, "2026-12-01T18:30:00Z");
   assert.equal(matches[0].score.home, null);
   assert.equal(matches[0].score.away, null);
 });

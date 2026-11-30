@@ -4,11 +4,11 @@ import {
   getFootballProviderStatus,
   normalizeEspnEvents,
   normalizeFootballDataMatches,
-  normalizeSportmonksFixtures
 } from "../features/football-providers.js";
 
-test("provider status keeps ESPN public and football-data.org token-gated", () => {
+test("provider registry contains only the approved ESPN and football-data.org feeds", () => {
   const status = getFootballProviderStatus();
+  assert.deepEqual(status.map(item => item.id).sort(), ["espn", "football-data.org"]);
   assert.equal(status.find(item => item.id === "espn").configured, true);
   assert.equal(status.find(item => item.id === "football-data.org").configured, Boolean(process.env.FOOTBALL_DATA_API_TOKEN));
   assert.ok(status.every(item => item.dailySafetyBudget > 0 && item.minuteSafetyBudget > 0));
@@ -51,28 +51,3 @@ test("drops malformed provider records", () => {
   assert.deepEqual(normalizeFootballDataMatches({ matches: [{ id: 1 }] }), []);
 });
 
-test("Sportmonks is token-gated and TheSportsDB is excluded", () => {
-  const status = getFootballProviderStatus();
-  assert.equal(status.find(item => item.id === "sportmonks").configured, Boolean(process.env.SPORTMONKS_API_TOKEN));
-  assert.equal(status.some(item => item.id === "thesportsdb"), false);
-});
-
-test("normalizes Sportmonks fixtures and keeps absent scores null", () => {
-  const matches = normalizeSportmonksFixtures({ data: [{
-    id: 987,
-    starting_at: "2026-12-01T18:00:00Z",
-    state: { short_name: "NS" },
-    league: { name: "Test League" },
-    participants: [
-      { id: 11, name: "Arsenal", meta: { location: "home" } },
-      { id: 22, name: "Chelsea", meta: { location: "away" } }
-    ],
-    scores: []
-  }] });
-  assert.equal(matches.length, 1);
-  assert.equal(matches[0].source, "sportmonks");
-  assert.equal(matches[0].home.name, "Arsenal");
-  assert.equal(matches[0].away.name, "Chelsea");
-  assert.equal(matches[0].score.home, null);
-  assert.equal(matches[0].score.away, null);
-});

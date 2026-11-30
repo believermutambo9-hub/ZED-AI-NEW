@@ -359,7 +359,7 @@ function buildNewsSearchVariants(userQuery = "") {
 
 function selectSearchExecutionVariants(variants = [], { broadNews = false, footballNews = false } = {}) {
   const values = [...new Set((Array.isArray(variants) ? variants : []).map(cleanText).filter(Boolean))];
-  if (values.length <= 4) return values;
+  if (values.length <= 3) return values;
   if (broadNews && footballNews) {
     const selected = [values[0], values[2] || values[1]];
     for (const pattern of [/CAF AFCON African football/i, /international soccer national team/i]) {

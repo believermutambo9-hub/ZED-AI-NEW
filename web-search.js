@@ -1330,7 +1330,7 @@ export async function searchWeb(
     newsRequest,
     broadNews,
     searchVariants:
-      searchVariants: executionVariants,
+      executionVariants,
     providersAvailable: getSearchProviderStatus().filter(item => item.enabled).map(item => item.label),
     providersUsed: [...new Set(finalResults.map(item => item.provider).filter(Boolean))],
     resultCount:

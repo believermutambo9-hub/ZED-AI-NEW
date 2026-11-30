@@ -774,15 +774,15 @@ async function searchBingNews(
 
 function normalizeBingWebResults(html = "") {
   const blocks = String(html).split(
-    /<li[^>]+class=["'][^"']*\\bb_algo\\b[^"']*["'][^>]*>/i
+    /<li[^>]+class=["'][^"']*\bb_algo\b[^"']*["'][^>]*>/i
   ).slice(1);
   return blocks.map(block => {
     const match = block.match(
-      /<h2[^>]*>\\s*<a[^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/i
+      /<h2[^>]*>\s*<a[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i
     );
     if (!match) return null;
     const url = normalizeUrl(match[1]);
-    const snippetMatch = block.match(/<p[^>]*>([\\s\\S]*?)<\\/p>/i);
+    const snippetMatch = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
     return {
       title: cleanText(match[2]),
       url,

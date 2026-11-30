@@ -1058,6 +1058,7 @@ async function searchSerper(query, newsRequest = false) {
 export function getSearchProviderStatus() {
   return [
     { id: "google-news-rss", label: "Google News RSS", enabled: true, free: true },
+    { id: "bing-web", label: "Bing Web Search", enabled: true, free: true },
     { id: "bing-news-rss", label: "Bing News RSS", enabled: true, free: true },
     { id: "duckduckgo", label: "DuckDuckGo", enabled: true, free: true },
     { id: "gdelt", label: "GDELT", enabled: true, free: true, allowance: "Free global news search; no API key" },

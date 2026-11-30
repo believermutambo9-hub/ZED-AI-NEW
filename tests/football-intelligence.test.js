@@ -298,7 +298,6 @@ test("single-team fixture lookup uses configured Football-data.org before ESPN",
           away: { id: "2", name: "Manchester City FC" }
         }]
       }),
-      getSportmonksFixtures: async () => ({ matches: [] }),
       cache: false
     });
     assert.equal(fixture?.homeTeam, "Arsenal FC");

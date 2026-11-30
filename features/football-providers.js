@@ -37,14 +37,6 @@ const PROVIDERS = Object.freeze({
     minuteSafetyBudget: Number(process.env.FOOTBALL_DATA_PER_MINUTE_LIMIT) || 10,
     configured: Boolean(process.env.FOOTBALL_DATA_API_TOKEN)
   },
-  sportmonks: {
-    id: "sportmonks",
-    label: "Sportmonks",
-    baseUrl: "https://api.sportmonks.com/v3/football",
-    dailySafetyBudget: Number(process.env.SPORTMONKS_DAILY_REQUEST_LIMIT) || 100,
-    minuteSafetyBudget: Number(process.env.SPORTMONKS_PER_MINUTE_LIMIT) || 8,
-    configured: Boolean(process.env.SPORTMONKS_API_TOKEN)
-  },
 });
 
 const digest = value => createHash("sha256").update(String(value)).digest("hex");
@@ -140,7 +132,6 @@ export async function providerGet(provider, path, {
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== "") query.set(key, String(value));
   }
-  if (provider === "sportmonks") query.set("api_token", process.env.SPORTMONKS_API_TOKEN);
   const url = config.baseUrl + "/" + String(path).replace(/^\/+/, "") +
     (query.size ? "?" + query.toString() : "");
   const cacheKey = provider + ":" + url;
@@ -269,49 +260,3 @@ export async function getFootballDataMatches({ competitionCode, dateFrom, dateTo
   return { ...result, matches: normalizeFootballDataMatches(result.data) };
 }
 
-function sportmonksStatus(item) {
-  const raw = String(item?.state?.short_name || item?.state?.name || "").toUpperCase();
-  if (/FT|FULL.?TIME|FINISHED|AFTER.?EXTRA|PENALT/.test(raw)) return "FT";
-  if (/NS|NOT.?STARTED|SCHEDULED|TBD/.test(raw)) return "NS";
-  return raw || "UNKNOWN";
-}
-
-export function normalizeSportmonksFixtures(payload) {
-  const fixtures = Array.isArray(payload?.data) ? payload.data : [];
-  return fixtures.map(item => {
-    const participants = Array.isArray(item?.participants) ? item.participants : [];
-    const home = participants.find(team => String(team?.meta?.location || "").toLowerCase() === "home");
-    const away = participants.find(team => String(team?.meta?.location || "").toLowerCase() === "away");
-    if (!home?.name || !away?.name) return null;
-    const scoreFor = participantId => {
-      const entries = Array.isArray(item?.scores) ? item.scores : [];
-      const selected = entries.filter(score => Number(score?.participant_id) === Number(participantId));
-      const current = selected.find(score => /CURRENT|2ND.?HALF|1ST.?HALF|EXTRA|PENALTY/i.test(String(score?.description || ""))) || selected[selected.length - 1];
-      const value = Number(current?.score?.goals);
-      return Number.isFinite(value) ? value : null;
-    };
-    return {
-      source: "sportmonks",
-      sourceId: String(item.id || ""),
-      date: item.starting_at || null,
-      status: sportmonksStatus(item),
-      competition: item?.league?.name || null,
-      home: { id: String(home.id || ""), name: String(home.name) },
-      away: { id: String(away.id || ""), name: String(away.name) },
-      score: { home: scoreFor(home.id), away: scoreFor(away.id) }
-    };
-  }).filter(item => item?.sourceId && item.date);
-}
-
-export async function getSportmonksFixtures({ dateFrom, dateTo, fetchImpl, cache = true } = {}) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateFrom || "")) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(String(dateTo || ""))) {
-    throw new Error("Valid Sportmonks date range is required.");
-  }
-  const result = await providerGet("sportmonks", "fixtures/between/" +
-    encodeURIComponent(dateFrom) + "/" + encodeURIComponent(dateTo), {
-    params: { include: "participants;scores;league;state" },
-    fetchImpl, cache, ttlMs: 10 * 60 * 1000
-  });
-  return { ...result, matches: normalizeSportmonksFixtures(result.data) };
-}

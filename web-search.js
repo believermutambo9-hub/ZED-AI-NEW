@@ -5,7 +5,7 @@ const TZ = "Africa/Lusaka";
 const USER_AGENT =
   "Mozilla/5.0 (compatible; Zed/1.0; +https://zed-ai-h7h4.onrender.com)";
 
-const FETCH_TIMEOUT = 10000;
+const FETCH_TIMEOUT = 6500;
 const MAX_RESULTS = 10;
 
 function cleanText(value = "") {
@@ -354,6 +354,21 @@ function buildNewsSearchVariants(userQuery = "") {
     variants.push(topic + " latest developments", topic + " news today", "latest " + topic + " news");
   }
   return [...new Set(variants.map(cleanText).filter(Boolean))];
+}
+
+
+function selectSearchExecutionVariants(variants = [], { broadNews = false, footballNews = false } = {}) {
+  const values = [...new Set((Array.isArray(variants) ? variants : []).map(cleanText).filter(Boolean))];
+  if (values.length <= 4) return values;
+  if (broadNews && footballNews) {
+    const selected = [values[0], values[2] || values[1]];
+    for (const pattern of [/CAF AFCON African football/i, /international soccer national team/i]) {
+      const match = values.find(value => pattern.test(value));
+      if (match) selected.push(match);
+    }
+    return [...new Set(selected)].slice(0, 4);
+  }
+  return values.slice(0, 3);
 }
 
 function parsePublishedDate(value = "") {
@@ -756,6 +771,39 @@ async function searchBingNews(
   }
 }
 
+
+function normalizeBingWebResults(html = "") {
+  const blocks = String(html).split(
+    /<li[^>]+class=["'][^"']*\\bb_algo\\b[^"']*["'][^>]*>/i
+  ).slice(1);
+  return blocks.map(block => {
+    const match = block.match(
+      /<h2[^>]*>\\s*<a[^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/i
+    );
+    if (!match) return null;
+    const url = normalizeUrl(match[1]);
+    const snippetMatch = block.match(/<p[^>]*>([\\s\\S]*?)<\\/p>/i);
+    return {
+      title: cleanText(match[2]),
+      url,
+      snippet: snippetMatch ? cleanText(snippetMatch[1]) : "",
+      published: "",
+      source: extractDomain(url),
+      provider: "Bing Web"
+    };
+  }).filter(item => item?.title && item.url).slice(0, MAX_RESULTS);
+}
+
+async function searchBingWeb(userQuery) {
+  const url = `https://www.bing.com/search?q=${encodeURIComponent(userQuery)}`;
+  try {
+    return normalizeBingWebResults(await fetchText(url));
+  } catch (error) {
+    console.error("Bing Web search error:", error.message);
+    return [];
+  }
+}
+
 async function searchDuckDuckGo(
   userQuery
 ) {
@@ -1055,20 +1103,36 @@ async function runSearchVariant(
   query,
   recentRequest,
   todayRequest = false,
-  includeKeyedProviders = false
+  includeKeyedProviders = false,
+  newsRequest = true,
+  secondaryProvider = "bing"
 ) {
-  const newsRequest = isNewsRequest(query);
-  const searches = [
-    searchGoogleNews(query, recentRequest, todayRequest),
-    searchBingNews(query, recentRequest, todayRequest),
-    searchDuckDuckGo(query)
-  ];
-  // Auxiliary providers run only for the primary query variant. This avoids
-  // repeating the same GDELT request for every news-query rewrite and keeps
-  // slow free endpoints from dominating overall response latency.
+  const searches = [];
+  if (newsRequest) {
+    if (includeKeyedProviders) {
+      searches.push(
+        searchGoogleNews(query, recentRequest, todayRequest),
+        searchBingNews(query, recentRequest, todayRequest),
+        searchDuckDuckGo(query)
+      );
+    } else {
+      searches.push(secondaryProvider === "duckduckgo"
+        ? searchDuckDuckGo(query)
+        : searchBingNews(query, recentRequest, todayRequest));
+    }
+    if (includeKeyedProviders) searches.push(searchGdelt(query, recentRequest));
+  } else if (includeKeyedProviders) {
+    searches.push(searchBingWeb(query), searchDuckDuckGo(query));
+  } else {
+    searches.push(secondaryProvider === "duckduckgo"
+      ? searchDuckDuckGo(query)
+      : searchBingWeb(query));
+  }
+
+  // Keyed providers run only for the primary query. Non-primary rewrites use
+  // one fallback source each, avoiding the previous 20-40 request burst.
   if (includeKeyedProviders) {
     searches.push(
-      searchGdelt(query, recentRequest),
       searchTavily(query, newsRequest),
       searchExa(query),
       searchSerper(query, newsRequest)
@@ -1081,7 +1145,6 @@ async function runSearchVariant(
       ? result.value
       : []
   );
-
   return values.flat();
 }
 
@@ -1121,6 +1184,13 @@ export async function searchWeb(
     newsRequest && (recentRequest || todayRequest)
       ? buildNewsSearchVariants(intentQuery)
       : [intentQuery];
+  const executionVariants =
+    newsRequest && (recentRequest || todayRequest)
+      ? selectSearchExecutionVariants(variants, {
+          broadNews,
+          footballNews: isFootballNewsTopic(intentQuery)
+        })
+      : [intentQuery];
 
   let allResults = [];
 
@@ -1132,12 +1202,14 @@ export async function searchWeb(
    */
   const variantResults =
     await Promise.all(
-      variants.map((variant, index) =>
+      executionVariants.map((variant, index) =>
         runSearchVariant(
           variant,
           recentRequest,
           todayRequest,
-          index === 0
+          index === 0,
+          newsRequest,
+          index === 2 ? "duckduckgo" : "bing"
         )
       )
     );
@@ -1152,7 +1224,7 @@ export async function searchWeb(
         result => ({
           ...result,
           searchVariant:
-            variants[i]
+            executionVariants[i]
         })
       )
     );
@@ -1195,21 +1267,9 @@ export async function searchWeb(
       const date = getPublicationDate(result);
       return date && formatDateForZambia(date) === todayInZambia;
     };
-    if (!allResults.some(isPublishedToday)) {
-      const fallbackResults = await Promise.all(
-        variants.map(variant => runSearchVariant(variant, true, false))
-      );
-      const flattenedFallbackResults = fallbackResults.flat();
-      const resolvedFallbackResults = newsRequest
-        ? await resolveNewsAggregatorResults(flattenedFallbackResults)
-        : flattenedFallbackResults;
-      const validFallbackResults = resolvedFallbackResults.filter(result =>
-        result.url &&
-        (!newsRequest || isDirectArticleUrl(result.url)) &&
-        retainRelevantResult(result)
-      );
-      allResults = deduplicateResults([...allResults, ...validFallbackResults]);
-    }
+    // Bing, GDELT and configured search APIs already return a wider date
+    // window. Reuse those results instead of issuing a second burst of the
+    // same provider requests when no item is published today.
     const exactTodayResults = allResults.filter(isPublishedToday);
     exactTodayResultCount = exactTodayResults.length;
     if (exactTodayResults.length) {
@@ -1270,7 +1330,7 @@ export async function searchWeb(
     newsRequest,
     broadNews,
     searchVariants:
-      variants,
+      searchVariants: executionVariants,
     providersAvailable: getSearchProviderStatus().filter(item => item.enabled).map(item => item.label),
     providersUsed: [...new Set(finalResults.map(item => item.provider).filter(Boolean))],
     resultCount:
@@ -1432,6 +1492,8 @@ export const buildWebSearchContext =
 
 export {
   buildNewsSearchVariants,
+  selectSearchExecutionVariants,
+  normalizeBingWebResults,
   cleanText,
   isLikelyIrrelevant,
   isClearlyAmericanFootballResult,

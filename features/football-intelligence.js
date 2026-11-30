@@ -5,7 +5,6 @@ import {
   getEspnScoreboard,
   getFootballDataMatches,
   getSportmonksFixtures,
-  getTheSportsDbEvents,
   getFootballProviderStatus
 } from "./football-providers.js";
 
@@ -56,7 +55,7 @@ export function getFootballIntelligenceStatus() {
     apiFootballConfigured: config.configured,
     apiFootballEnabled,
     apiFootballPaused: !apiFootballEnabled,
-    alternativeProviders: ["ESPN", "Football-data.org", "Sportmonks", "TheSportsDB"],
+    alternativeProviders: ["ESPN", "Football-data.org", "Sportmonks"],
     providerStatus: getFootballProviderStatus(),
     footballDataConfigured: Boolean(process.env.FOOTBALL_DATA_API_TOKEN),
     firestoreClientInitialized: firestoreAvailable,
@@ -871,33 +870,16 @@ async function collectSportmonksEvidence(homeTeam, awayTeam, fetchImpl) {
   return createFixtureOnlyEvidence("Sportmonks", result.matches, true, homeTeam, awayTeam);
 }
 
-async function collectTheSportsDbEvidence(homeTeam, awayTeam, fetchImpl) {
-  const now = new Date();
-  const dates = Array.from({ length: 8 }, (_, index) => {
-    const date = new Date(now);
-    date.setUTCDate(date.getUTCDate() + index);
-    return date.toISOString().slice(0, 10);
-  });
-  const settled = await settleWithConcurrency(dates, 2, date =>
-    getTheSportsDbEvents({ date, fetchImpl, cache: true })
-  );
-  const matches = settled.flatMap(item => item.status === "fulfilled" ? item.value.matches : []);
-  const available = settled.some(item => item.status === "fulfilled");
-  return createFixtureOnlyEvidence("TheSportsDB", matches, available, homeTeam, awayTeam);
-}
-
 async function collectAvailableProviderEvidence(homeTeam, awayTeam, fetchImpl) {
-  const [espnResult, footballDataResult, sportmonksResult, sportsDbResult] = await Promise.allSettled([
+  const [espnResult, footballDataResult, sportmonksResult] = await Promise.allSettled([
     collectEspnEvidence(homeTeam, awayTeam, fetchImpl),
     collectFootballDataEvidence(homeTeam, awayTeam, fetchImpl),
-    collectSportmonksEvidence(homeTeam, awayTeam, fetchImpl),
-    collectTheSportsDbEvidence(homeTeam, awayTeam, fetchImpl)
+    collectSportmonksEvidence(homeTeam, awayTeam, fetchImpl)
   ]);
   const candidates = [
     espnResult.status === "fulfilled" ? espnResult.value : null,
     footballDataResult.status === "fulfilled" ? footballDataResult.value : null,
-    sportmonksResult.status === "fulfilled" ? sportmonksResult.value : null,
-    sportsDbResult.status === "fulfilled" ? sportsDbResult.value : null
+    sportmonksResult.status === "fulfilled" ? sportmonksResult.value : null
   ].filter(Boolean);
   return mergeFootballProviderEvidence(candidates);
 }

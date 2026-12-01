@@ -18,15 +18,18 @@ test("GENESIS sidecar starts privately and rejects unauthenticated brain API req
       BRAIN_BIND_HOST: "127.0.0.1",
       ZED_BRAIN_INTERNAL_TOKEN: token
     },
-    stdio: "ignore"
+    stdio: ["ignore", "pipe", "pipe"]
   });
 
+  let childOutput = "";
+  child.stdout.setEncoding("utf8").on("data", chunk => { childOutput += chunk; });
+  child.stderr.setEncoding("utf8").on("data", chunk => { childOutput += chunk; });
   const endpoint = `http://127.0.0.1:${port}/api/brain/status`;
   let ready = false;
   try {
     for (let attempt = 0; attempt < 40; attempt++) {
       if (child.exitCode !== null) {
-        throw new Error(`GENESIS sidecar exited during startup (code ${child.exitCode}).`);
+        throw new Error(`GENESIS sidecar exited during startup (code ${child.exitCode}).\n${childOutput}`);
       }
       try {
         const unauthenticated = await fetch(endpoint, { signal: AbortSignal.timeout(1_000) });

@@ -1011,7 +1011,9 @@ async function askAI(
   inlineData = null,
   userRequest = ""
 ) {
-  return genesisBrainClient.dispatch({ prompt, userRequest, inlineData });
+  if (process.env.ZED_USE_LEGACY_AI !== "true") {
+    return genesisBrainClient.dispatch({ prompt, userRequest, inlineData });
+  }
 
   if (!inlineData && LOCAL_AI_MODE) {
     const answer = await askLocalBrain(prompt, userRequest);

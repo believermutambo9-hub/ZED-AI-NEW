@@ -14,6 +14,8 @@ export function createGenesisBrainClient({
     async dispatch({
       prompt,
       userRequest = "",
+      userId,
+      sessionId,
       inlineData = null,
       payload: payloadOverrides = {},
       mode = "balanced",
@@ -23,6 +25,10 @@ export function createGenesisBrainClient({
       const fullPrompt = String(prompt || "").trim();
       if (!fullPrompt) throw new Error("A non-empty prompt is required.");
       if (!token) throw new Error("The private GENESIS brain token is not configured.");
+      const authenticatedUserId = String(userId || "").trim();
+      if (!authenticatedUserId || authenticatedUserId.length > 128) {
+        throw new Error("A valid authenticated Zed user ID is required for GENESIS dispatch.");
+      }
 
       const payload = {
         intent: fullPrompt.slice(0, 12_000),
@@ -32,10 +38,14 @@ export function createGenesisBrainClient({
           zedFullPrompt: fullPrompt.slice(0, 120_000),
           ...payloadOverrides
         },
-        role: "developer",
+        role: "operator",
         mode,
         verifyIndependently,
-        context: { metadata: { source: "zed-central-brain" } }
+        context: {
+          userId: authenticatedUserId,
+          ...(sessionId ? { sessionId: String(sessionId).slice(0, 128) } : {}),
+          metadata: { source: "zed-central-brain" }
+        }
       };
 
       if (inlineData) {

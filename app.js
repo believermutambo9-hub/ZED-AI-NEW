@@ -2712,7 +2712,7 @@ async function openZedPredictionHistoryView() {
             save.disabled = true;
             save.textContent = "Saving…";
             try {
-              const response = await apiFetch("/api/ace/predictions/" + encodeURIComponent(record.id) + "/result", {
+              const response = await apiFetch("/api/zed/predictions/" + encodeURIComponent(record.id) + "/result", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ homeGoals: home.value, awayGoals: away.value })
@@ -2745,7 +2745,7 @@ async function openZedPredictionHistoryView() {
     notice.textContent = "Loading prediction history…";
     refreshButton.disabled = true;
     try {
-      const response = await apiFetch("/api/ace/predictions");
+      const response = await apiFetch("/api/zed/predictions");
       const data = await parseResponse(response);
       if (!response.ok || !data.ok) throw new Error(data.error || "Prediction history is unavailable.");
       records = Array.isArray(data.predictions) ? data.predictions : [];

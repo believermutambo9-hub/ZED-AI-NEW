@@ -1909,7 +1909,7 @@ app.get(
 // ZED PREDICTION HISTORY
 // ============================================================
 
-app.get("/api/ace/predictions", async (req, res) => {
+app.get("/api/zed/predictions", async (req, res) => {
   try {
     const tracker = await listAcePredictions(req.user.uid);
     return res.json({ ok: true, ...tracker });
@@ -1922,7 +1922,7 @@ app.get("/api/ace/predictions", async (req, res) => {
   }
 });
 
-app.post("/api/ace/predictions/:predictionId/result", async (req, res) => {
+app.post("/api/zed/predictions/:predictionId/result", async (req, res) => {
   const result = await recordAcePredictionResult(
     req.user.uid,
     req.params.predictionId,

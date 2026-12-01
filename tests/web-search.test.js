@@ -6,6 +6,8 @@ import {
   normalizeSerperResults,
   normalizeGdeltResults,
   buildNewsSearchVariants,
+  selectSearchExecutionVariants,
+  normalizeBingWebResults,
   isLikelyIrrelevant,
   isClearlyAmericanFootballResult,
   getSearchProviderStatus,
@@ -80,6 +82,36 @@ test("reports the new providers as free and only enabled when their keys exist",
       serper: process.env.SERPER_API_KEY
     }[id]));
   }
+});
+
+
+test("normalizes Bing web search results into publisher-level links", () => {
+  const results = normalizeBingWebResults(`
+    <li class="b_algo">
+      <h2><a href="https://publisher.example/story">A verified report</a></h2>
+      <p>Useful search snippet.</p>
+    </li>
+  `);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].provider, "Bing Web");
+  assert.equal(results[0].url, "https://publisher.example/story");
+  assert.equal(results[0].snippet, "Useful search snippet.");
+});
+
+test("limits broad football news fan-out while retaining African and international coverage", () => {
+  const variants = buildNewsSearchVariants("today's football news");
+  const selected = selectSearchExecutionVariants(variants, { broadNews: true, footballNews: true });
+  assert.equal(selected.length, 4);
+  assert.equal(selected[0], variants[0]);
+  assert.ok(selected.some(value => /CAF AFCON African football/i.test(value)));
+  assert.ok(selected.some(value => /international soccer national team/i.test(value)));
+});
+
+test("limits ordinary recent-news searches to three focused variants", () => {
+  const variants = buildNewsSearchVariants("latest Zambia technology news");
+  const selected = selectSearchExecutionVariants(variants, { broadNews: false, footballNews: false });
+  assert.equal(selected.length, 3);
+  assert.equal(selected[0], variants[0]);
 });
 
 test("football news variants target football sources and avoid technology queries", () => {

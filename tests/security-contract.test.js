@@ -649,12 +649,13 @@ test("web search keeps all three providers and parallel failure isolation", () =
   assert.match(webSearchModule, /\.replace\(\/\\s\+\/g, " "\)/);
 });
 
-test("exact-today web searches retry and retain only dated results from Zambia's current date", () => {
-  assert.match(webSearchModule, /if \(todayRequest\)/);
-  assert.match(webSearchModule, /formatDateForZambia\(date\) === todayInZambia/);
-  assert.match(webSearchModule, /runSearchVariant\(variant, true, false\)/);
-  assert.match(webSearchModule, /const exactTodayResults = allResults\.filter\(isPublishedToday\)/);
-  assert.match(webSearchModule, /allResults = exactTodayResults/);
+test("exact-today web searches use publication dates and do not launch a second request burst", () => {
+  assert.ok(webSearchModule.includes("if (todayRequest)"));
+  assert.ok(webSearchModule.includes("formatDateForZambia(date) === todayInZambia"));
+  assert.ok(webSearchModule.includes("const exactTodayResults = allResults.filter(isPublishedToday)"));
+  assert.ok(webSearchModule.includes("allResults = exactTodayResults"));
+  assert.ok(webSearchModule.includes("Bing, GDELT and configured search APIs already return a wider date"));
+  assert.ok(webSearchModule.includes("ageDays >= 0 && ageDays <= 7"));
 });
 
 
@@ -784,9 +785,11 @@ test("sidebar open and close operations synchronize accessibility attributes", (
   assert.match(sidebar, /function closeSidebar\([\s\S]*?syncSidebarAccessibility\(\)/);
 });
 
-test("health endpoint reports the public app name and safe football-provider status", () => {
+test("health endpoint reports the public app name and safe provider readiness", () => {
   assert.match(server, /service:\s*"zed"/);
   assert.match(server, /apiFootball:\s*Boolean\(process\.env\.API_FOOTBALL_KEY \|\| process\.env\.RAPIDAPI_KEY\)/);
+  assert.match(server, /searchProviders:\s*getSearchProviderStatus\(\)\.map\(\(\{ id, label, enabled \}\) => \(\{ id, label, enabled \}\)\)/);
+  assert.doesNotMatch(server, /searchProviders:[\s\S]{0,250}(?:API_KEY|API_TOKEN)/);
 });
 
 
@@ -887,12 +890,11 @@ test("single-team football analysis resolves the actual team record before fixtu
   assert.match(server, /getUpcomingTeamFixture\(requestedTeam\.name\)/);
 });
 
-test("today-news fallback resolves provider redirect URLs before applying the publisher-link filter", () => {
-  assert.match(webSearchModule, /const resolvedFallbackResults = newsRequest\s*\? await resolveNewsAggregatorResults\(flattenedFallbackResults\)/);
-  assert.match(webSearchModule, /const validFallbackResults = resolvedFallbackResults\.filter\(result =>/);
-  assert.match(webSearchModule, /result\.url &&/);
-  assert.match(webSearchModule, /!newsRequest \|\| isDirectArticleUrl\(result\.url\)/);
-  assert.match(webSearchModule, /allResults = allResults\.filter\(result => isDirectArticleUrl\(result\.url\)\)/);
+test("news search resolves aggregator redirects before enforcing article-level publisher links", () => {
+  assert.ok(webSearchModule.includes("if (newsRequest) {"));
+  assert.ok(webSearchModule.includes("allResults = await resolveNewsAggregatorResults(allResults)"));
+  assert.ok(webSearchModule.includes("deduplicateResults("));
+  assert.ok(webSearchModule.includes("allResults = allResults.filter(result => isDirectArticleUrl(result.url))"));
 });
 
 test("ACE is only given a verified matchup and never guesses a single-team opponent", () => {

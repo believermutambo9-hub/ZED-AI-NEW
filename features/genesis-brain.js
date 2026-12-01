@@ -11,7 +11,15 @@ export function createGenesisBrainClient({
   }
 
   return {
-    async dispatch({ prompt, userRequest = "", inlineData = null } = {}) {
+    async dispatch({
+      prompt,
+      userRequest = "",
+      inlineData = null,
+      payload: payloadOverrides = {},
+      mode = "balanced",
+      verifyIndependently = true,
+      timeoutMs: requestTimeoutMs = timeoutMs
+    } = {}) {
       const fullPrompt = String(prompt || "").trim();
       if (!fullPrompt) throw new Error("A non-empty prompt is required.");
       if (!token) throw new Error("The private GENESIS brain token is not configured.");
@@ -21,11 +29,12 @@ export function createGenesisBrainClient({
         payload: {
           source: "zed",
           userRequest: String(userRequest || "").slice(0, 16_000),
-          zedFullPrompt: fullPrompt.slice(0, 120_000)
+          zedFullPrompt: fullPrompt.slice(0, 120_000),
+          ...payloadOverrides
         },
         role: "developer",
-        mode: "balanced",
-        verifyIndependently: true,
+        mode,
+        verifyIndependently,
         context: { metadata: { source: "zed-central-brain" } }
       };
 
@@ -49,7 +58,7 @@ export function createGenesisBrainClient({
           "Authorization": `Bearer ${token}`
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(timeoutMs)
+        signal: AbortSignal.timeout(requestTimeoutMs)
       });
 
       const data = await response.json().catch(() => ({}));

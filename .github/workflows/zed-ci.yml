@@ -38,27 +38,39 @@ jobs:
         env:
           STAGING_HEALTH_URL: https://zed-voice-staging.onrender.com/health
         run: |
+          healthy=false
           for attempt in {1..24}; do
             status=$(curl --silent --show-error --output /tmp/zed-health.json --write-out "%{http_code}" "$STAGING_HEALTH_URL" || true)
-            if [ "$status" = "200" ]; then
+            if [ "$status" = "200" ] && node -e '
+              const fs = require("node:fs");
+              try {
+                const health = JSON.parse(fs.readFileSync("/tmp/zed-health.json", "utf8"));
+                const ready =
+                  health.ok === true &&
+                  health.service === "zed" &&
+                  health.webSearch === true &&
+                  health.newsIntelligence === true &&
+                  health.memory?.ready === true &&
+                  health.memory?.persistentStorage === true &&
+                  Array.isArray(health.searchProviders) &&
+                  health.searchProviders.some(provider => provider.enabled === true);
+                process.exit(ready ? 0 : 1);
+              } catch {
+                process.exit(1);
+              }
+            '; then
+              healthy=true
               break
             fi
-            echo "Staging health endpoint returned ${status:-no response}; retrying (${attempt}/24)."
+            echo "Staging app has not reached the expected deployed health state (HTTP ${status:-no response}); retrying (${attempt}/24)."
             sleep 5
           done
-          test "$status" = "200"
+          test "$healthy" = "true"
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           const health = JSON.parse(fs.readFileSync("/tmp/zed-health.json", "utf8"));
-          if (!health.ok || health.service !== "zed") throw new Error("Zed health check failed.");
-          if (!health.webSearch || !health.newsIntelligence) throw new Error("Search or news capability is disabled.");
-          if (!health.memory?.ready || !health.memory?.persistentStorage) throw new Error("Persistent memory is not ready.");
-          if (!Array.isArray(health.searchProviders) || !health.searchProviders.some(provider => provider.enabled)) {
-            throw new Error("No web search providers are enabled.");
-          }
           console.log(JSON.stringify({
             service: health.service,
-            apiFootballConfigured: health.apiFootball,
             searchProviders: health.searchProviders.filter(provider => provider.enabled).map(provider => provider.label),
             persistentStorage: health.memory.persistentStorage
           }, null, 2));

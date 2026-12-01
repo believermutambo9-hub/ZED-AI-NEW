@@ -89,10 +89,22 @@ const LOCAL_AI_MODE = String(process.env.ZED_AI_MODE || "").trim().toLowerCase()
 
 const GENESIS_BRAIN_PORT = Number(process.env.ZED_BRAIN_PORT || (Number(PORT) + 1));
 const GENESIS_BRAIN_TOKEN = process.env.ZED_BRAIN_INTERNAL_TOKEN || randomBytes(32).toString("hex");
+const GENESIS_BRAIN_REQUIRED =
+  process.env.NODE_ENV !== "test" &&
+  process.env.ZED_DISABLE_GENESIS_BRAIN !== "true";
 const genesisBrainClient = createGenesisBrainClient({
   baseUrl: `http://127.0.0.1:${GENESIS_BRAIN_PORT}`,
   token: GENESIS_BRAIN_TOKEN
 });
+const genesisBrainReadiness = {
+  state: GENESIS_BRAIN_REQUIRED ? "starting" : "disabled",
+  ready: false,
+  dispatchPassed: false,
+  modulesReady: 0,
+  model: null,
+  checkedAt: null,
+  error: null
+};
 
 let genesisBrainProcess = null;
 if (process.env.NODE_ENV !== "test" && process.env.ZED_DISABLE_GENESIS_BRAIN !== "true") {
@@ -110,10 +122,125 @@ if (process.env.NODE_ENV !== "test" && process.env.ZED_DISABLE_GENESIS_BRAIN !==
     windowsHide: true
   });
   genesisBrainProcess.on("error", error => {
+    genesisBrainReadiness.state = "failed";
+    genesisBrainReadiness.ready = false;
+    genesisBrainReadiness.dispatchPassed = false;
+    genesisBrainReadiness.error = "Sidecar process failed to start.";
+    genesisBrainReadiness.checkedAt = new Date().toISOString();
     console.error("GENESIS brain sidecar could not start:", error.message);
   });
   genesisBrainProcess.on("exit", (code, signal) => {
-    if (code !== 0) console.error("GENESIS brain sidecar stopped:", { code, signal });
+    genesisBrainReadiness.state = "failed";
+    genesisBrainReadiness.ready = false;
+    genesisBrainReadiness.dispatchPassed = false;
+    genesisBrainReadiness.error = "Sidecar process exited unexpectedly.";
+    genesisBrainReadiness.checkedAt = new Date().toISOString();
+    console.error("GENESIS brain sidecar stopped:", { code, signal });
+  });
+}
+
+async function runGenesisBrainSelfTest() {
+  if (!GENESIS_BRAIN_REQUIRED || !genesisBrainProcess) return;
+
+  const statusUrl = `http://127.0.0.1:${GENESIS_BRAIN_PORT}/api/brain/status`;
+  let brainStatus = null;
+
+  for (let attempt = 0; attempt < 45; attempt += 1) {
+    if (genesisBrainProcess.exitCode !== null) {
+      throw new Error(`GENESIS sidecar exited during startup (code ${genesisBrainProcess.exitCode}).`);
+    }
+
+    try {
+      const response = await fetch(statusUrl, {
+        headers: { Authorization: `Bearer ${GENESIS_BRAIN_TOKEN}` },
+        signal: AbortSignal.timeout(2_000)
+      });
+      if (response.ok) {
+        brainStatus = await response.json();
+        break;
+      }
+    } catch {
+      // The private sidecar may still be binding its loopback port.
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+  }
+
+  if (!brainStatus) {
+    throw new Error("GENESIS sidecar did not expose its authenticated status endpoint within 45 seconds.");
+  }
+
+  const expectedModules = [
+    "security", "multimodal", "intelligence", "memory", "human_social",
+    "research", "cyber", "phoenix_recovery", "reasoning", "prediction",
+    "decision", "action", "verification", "evolution", "learning"
+  ];
+  const enabledModules = new Set(
+    Array.isArray(brainStatus.modules)
+      ? brainStatus.modules.filter(module => module?.enabled === true).map(module => module.kind)
+      : []
+  );
+  const missingModules = expectedModules.filter(kind => !enabledModules.has(kind));
+  if (missingModules.length > 0) {
+    throw new Error(`GENESIS is missing enabled modules: ${missingModules.join(", ")}.`);
+  }
+  if (brainStatus.hasApiKeyConfigured !== true) {
+    throw new Error("GENESIS has no configured Gemini model credential; full language inference is unavailable.");
+  }
+
+  genesisBrainReadiness.state = "testing";
+  genesisBrainReadiness.modulesReady = enabledModules.size;
+  genesisBrainReadiness.model = brainStatus.defaultModel || null;
+
+  const result = await genesisBrainClient.dispatch({
+    prompt: [
+      "This is an automated GENESIS runtime readiness check.",
+      "Explain photosynthesis accurately in two concise sentences.",
+      "Explicitly name both the light-dependent reactions and the Calvin cycle.",
+      "Do not invent or omit either stage."
+    ].join(" "),
+    userRequest: "Internal GENESIS runtime readiness check.",
+    mode: "fast",
+    verifyIndependently: true,
+    timeoutMs: 90_000,
+    payload: {
+      optOutMemory: true,
+      source: "zed-runtime-self-test",
+      diagnostic: true
+    }
+  });
+
+  const answer = result.answer.toLowerCase().replace(/[‐‑‒–—]/g, "-");
+  if (
+    !answer.includes("photosynthesis") ||
+    !/light[ -]dependent reactions/.test(answer) ||
+    !answer.includes("calvin cycle")
+  ) {
+    throw new Error("GENESIS dispatch completed but failed the natural-language response quality check.");
+  }
+
+  genesisBrainReadiness.state = "ready";
+  genesisBrainReadiness.ready = true;
+  genesisBrainReadiness.dispatchPassed = true;
+  genesisBrainReadiness.modulesReady = enabledModules.size;
+  genesisBrainReadiness.model = brainStatus.defaultModel || null;
+  genesisBrainReadiness.checkedAt = new Date().toISOString();
+  genesisBrainReadiness.error = null;
+  console.info("GENESIS brain runtime self-test passed:", {
+    modulesReady: genesisBrainReadiness.modulesReady,
+    model: genesisBrainReadiness.model,
+    verificationPassed: result.verification === true
+  });
+}
+
+if (GENESIS_BRAIN_REQUIRED && genesisBrainProcess) {
+  void runGenesisBrainSelfTest().catch(error => {
+    genesisBrainReadiness.state = "failed";
+    genesisBrainReadiness.ready = false;
+    genesisBrainReadiness.dispatchPassed = false;
+    genesisBrainReadiness.error = "GENESIS runtime self-test failed.";
+    genesisBrainReadiness.checkedAt = new Date().toISOString();
+    console.error("GENESIS brain runtime self-test failed:", error.message);
   });
 }
 
@@ -1446,20 +1573,31 @@ app.get(
   (req, res) => {
     const memoryStatus =
       initializeMemory();
+    const genesisReady = !GENESIS_BRAIN_REQUIRED || genesisBrainReadiness.ready;
 
-    res.json({
-      ok: true,
+    res.status(genesisReady ? 200 : 503).json({
+      ok: genesisReady,
 
       service:
         "zed",
 
       provider:
-        LOCAL_AI_MODE
-          ? "ollama-local"
-          : "gemini-with-groq-openrouter-and-local-fallback",
+        GENESIS_BRAIN_REQUIRED
+          ? (genesisBrainReadiness.ready ? "genesis-brain" : "genesis-brain-unavailable")
+          : "legacy-or-test-mode",
 
       aiMode:
-        LOCAL_AI_MODE ? "local-text-only" : "cloud-with-local-fallback",
+        GENESIS_BRAIN_REQUIRED ? "genesis-central-brain" : "legacy-or-test-mode",
+
+      genesisBrain: {
+        state: genesisBrainReadiness.state,
+        ready: genesisBrainReadiness.ready,
+        dispatchPassed: genesisBrainReadiness.dispatchPassed,
+        modulesReady: genesisBrainReadiness.modulesReady,
+        model: genesisBrainReadiness.model,
+        checkedAt: genesisBrainReadiness.checkedAt,
+        error: genesisBrainReadiness.error
+      },
 
       localBrain:
         getLocalBrainStatus(),

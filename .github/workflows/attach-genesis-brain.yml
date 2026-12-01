@@ -22,12 +22,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if git ls-files --stage brain | grep -q '^160000 '; then
-            echo "GENESIS brain submodule is already attached."
-            exit 0
+          if ! git ls-files --stage brain | grep -q '^160000 '; then
+            git submodule add https://github.com/believermutambo9-hub/BRAIN.git brain
+          else
+            git submodule update --init brain
           fi
-          git submodule add https://github.com/believermutambo9-hub/BRAIN.git brain
-          git -C brain checkout 212399b2ba660bcaa1d8bbca516eaaf98b90def9
+          git -C brain fetch origin 37e2fe7548ffc765b7ec7eab03011b03a1aa975f
+          git -C brain checkout 37e2fe7548ffc765b7ec7eab03011b03a1aa975f
           git add .gitmodules brain
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

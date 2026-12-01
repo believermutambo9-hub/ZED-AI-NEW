@@ -1,0 +1,86 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createGenesisBrainClient } from "../features/genesis-brain.js";
+
+test("GENESIS client sends Zed prompts through the authenticated brain dispatch endpoint", async () => {
+  let captured;
+  const client = createGenesisBrainClient({
+    baseUrl: "http://127.0.0.1:10001/",
+    token: "test-only-secret",
+    fetchImpl: async (url, options) => {
+      captured = { url, options, body: JSON.parse(options.body) };
+      return new Response(JSON.stringify({
+        status: "completed",
+        output: "Zed is ready.",
+        structuredOutput: { confidence: 0.91 },
+        verification: { passed: true }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+
+  const result = await client.dispatch({ prompt: "Answer the user's question.", userRequest: "Hello" });
+  assert.equal(captured.url, "http://127.0.0.1:10001/api/brain/dispatch");
+  assert.equal(captured.options.headers.Authorization, "Bearer test-only-secret");
+  assert.equal(captured.body.intent, "Answer the user's question.");
+  assert.equal(captured.body.payload.source, "zed");
+  assert.equal(result.answer, "Zed is ready.");
+  assert.equal(result.provider, "genesis-brain");
+  assert.equal(result.verification, true);
+});
+
+test("GENESIS client rejects missing credentials before making a request", async () => {
+  let called = false;
+  const client = createGenesisBrainClient({
+    fetchImpl: async () => { called = true; }
+  });
+  await assert.rejects(
+    client.dispatch({ prompt: "Hello" }),
+    /private GENESIS brain token is not configured/
+  );
+  assert.equal(called, false);
+});
+
+test("GENESIS client surfaces brain service errors without silently falling back", async () => {
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async () => new Response(JSON.stringify({ error: "Brain unavailable" }), { status: 503 })
+  });
+  await assert.rejects(
+    client.dispatch({ prompt: "Hello" }),
+    /Brain unavailable/
+  );
+});
+
+test("GENESIS client rejects partial results even when an answer is present", async () => {
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async () => new Response(JSON.stringify({
+      status: "partial",
+      output: "A partial answer.",
+      structuredOutput: { confidence: 0.91 },
+      verification: { passed: false }
+    }), { status: 200, headers: { "content-type": "application/json" } })
+  });
+
+  await assert.rejects(
+    client.dispatch({ prompt: "Hello" }),
+    /did not complete the task \(status: partial\)/
+  );
+});
+
+test("GENESIS client rejects completed results that failed independent verification", async () => {
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async () => new Response(JSON.stringify({
+      status: "completed",
+      output: "An answer that did not pass verification.",
+      structuredOutput: { confidence: 0.91 },
+      verification: { passed: false }
+    }), { status: 200, headers: { "content-type": "application/json" } })
+  });
+
+  await assert.rejects(
+    client.dispatch({ prompt: "Hello" }),
+    /did not pass independent verification/
+  );
+});

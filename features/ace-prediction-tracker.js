@@ -178,7 +178,7 @@ export async function saveAcePrediction({ userId, prediction, evidence, db } = {
       .add(record);
     return { saved: true, id: saved.id, status: record.status };
   } catch (error) {
-    console.warn("ACE user prediction tracker save failed:", error.message);
+    console.warn("Zed prediction history save failed:", error.message);
     return { saved: false, reason: "Prediction tracker storage is temporarily unavailable." };
   }
 }
@@ -263,7 +263,7 @@ export async function recordAcePredictionResult(userId, predictionId, score = {}
       prediction: { id, ...prediction, status: "SETTLED_MANUAL", result }
     };
   } catch (error) {
-    console.error("ACE prediction result could not be recorded:", error.message);
+    console.error("Zed could not record the prediction result:", error.message);
     return { ok: false, status: 503, error: "The result could not be saved. Please try again." };
   }
 }

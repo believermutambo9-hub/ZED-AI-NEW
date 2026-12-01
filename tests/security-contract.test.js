@@ -686,12 +686,12 @@ test("chat API suppresses football source links and validates generic web-source
   assert.match(route, /\.slice\(0, 12\)/);
 });
 
-test("football prediction responses require ACE numeric provenance and disclose data limitations", () => {
-  assert.match(server, /Only report numerical probabilities.*CURRENT ACE analysis payload/s);
+test("Zed's football predictions require verified numeric provenance and disclose data limitations", () => {
+  assert.match(server, /Only report numerical probabilities.*current Zed analysis data/s);
   assert.match(server, /never calculate, estimate, round, fill in or reconstruct missing numbers/i);
   assert.match(server, /actual home\/away sample counts/);
   assert.match(server, /recent-form proxies as proxies/);
-  assert.match(server, /Label ACE expected goals as model estimates/);
+  assert.match(server, /Label Zed's expected goals as model estimates/);
   assert.match(server, /If required provenance is missing, say that the prediction cannot yet be verified/);
 });
 
@@ -728,8 +728,8 @@ test("interface enhancement syntax is part of the project check command", () => 
 
 
 test("Zed's system prompt defines its own identity without referencing another assistant", () => {
-  assert.match(aiInstructions, /You are Zed, an independent AI assistant with its own identity and voice/);
-  assert.match(aiInstructions, /Keep Zed's identity independent/);
+  assert.match(aiInstructions, /You are Zed, the app's single unified assistant/);
+  assert.match(aiInstructions, /Every capability belongs to Zed/);
   assert.doesNotMatch(aiInstructions, /ChatGPT|OpenAI assistant/i);
 });
 

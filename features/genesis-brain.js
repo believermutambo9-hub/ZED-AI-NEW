@@ -24,10 +24,10 @@ export function createGenesisBrainClient({
     } = {}) {
       const fullPrompt = String(prompt || "").trim();
       if (!fullPrompt) throw new Error("A non-empty prompt is required.");
-      if (!token) throw new Error("The private GENESIS brain token is not configured.");
+      if (!token) throw new Error("Zed's private service credential is not configured.");
       const authenticatedUserId = String(userId || "").trim();
       if (!authenticatedUserId || authenticatedUserId.length > 128) {
-        throw new Error("A valid authenticated Zed user ID is required for GENESIS dispatch.");
+        throw new Error("A valid signed-in Zed account is required.");
       }
 
       const payload = {
@@ -52,7 +52,7 @@ export function createGenesisBrainClient({
         const dataBase64 = String(inlineData.data || "");
         const mimeType = String(inlineData.mimeType || "");
         if (!/^[a-z]+\/[a-z0-9.+-]+$/i.test(mimeType) || !dataBase64 || dataBase64.length > 6_000_000) {
-          throw new Error("The GENESIS brain cannot accept this media payload; use a supported file under the brain attachment limit.");
+          throw new Error("Zed could not process this attachment. Please use a supported file within the upload limit.");
         }
         payload.attachments = [{
           name: "zed-upload",
@@ -73,24 +73,58 @@ export function createGenesisBrainClient({
 
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data?.error || `GENESIS brain request failed (HTTP ${response.status}).`);
+        if (process.env.NODE_ENV !== "test") {
+          const upstreamError = String(data?.error || data?.message || "")
+            .replace(/(api[_ -]?key|token|authorization)\\s*[:=]\\s*\\S+/gi, "$1=[redacted]")
+            .slice(0, 220);
+          console.error("Zed private dispatch rejected:", {
+            httpStatus: response.status,
+            upstreamError: upstreamError || "No upstream diagnostic was returned."
+          });
+        }
+        throw new Error("Zed could not complete this request. Please try again.");
       }
 
       const brainStatus = typeof data?.status === "string" ? data.status : "unknown";
       if (brainStatus !== "completed") {
-        throw new Error(`GENESIS brain did not complete the task (status: ${brainStatus}).`);
+        if (process.env.NODE_ENV !== "test") {
+          console.error("Zed private dispatch did not complete:", {
+            dispatchStatus: brainStatus,
+            verificationPassed: data?.verification?.passed === true,
+            outputPresent: typeof data?.output === "string" && data.output.trim().length > 0,
+            missingReasonCount: Array.isArray(data?.missingInputs) ? data.missingInputs.length : null
+          });
+        }
+        throw new Error("Zed could not complete the request. Please try again.");
       }
 
       if (data?.verification?.passed !== true) {
-        throw new Error("GENESIS brain response did not pass independent verification.");
+        if (process.env.NODE_ENV !== "test") {
+          console.error("Zed private dispatch verification failed:", {
+            dispatchStatus: brainStatus,
+            verificationPassed: false,
+            verificationReasonCount: Array.isArray(data?.verification?.reasons)
+              ? data.verification.reasons.length
+              : null
+          });
+        }
+        throw new Error("Zed could not verify this response, so it has withheld the result.");
       }
 
       const answer = typeof data?.output === "string" ? data.output.trim() : "";
-      if (!answer) throw new Error("GENESIS brain returned no answer.");
+      if (!answer) {
+        if (process.env.NODE_ENV !== "test") {
+          console.error("Zed private dispatch returned no usable answer:", {
+            dispatchStatus: brainStatus,
+            verificationPassed: data?.verification?.passed === true
+          });
+        }
+        throw new Error("Zed received no usable answer. Please try again.");
+      }
 
       return {
         answer,
-        provider: "genesis-brain",
+        provider: "zed",
         brainStatus,
         confidence: data.structuredOutput?.confidence ?? null,
         verification: data.verification.passed

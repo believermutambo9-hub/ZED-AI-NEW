@@ -18,7 +18,7 @@ test("chat history reports unavailable storage instead of returning a false empt
 
 test("chat history API turns storage failures into an explicit unavailable state", () => {
   const start = server.indexOf('app.get(\n  "/api/chats"');
-  const end = server.indexOf("// ACE PREDICTION TRACKER", start);
+  const end = server.indexOf("// ZED PREDICTION HISTORY", start);
   const route = server.slice(start, end);
   assert.match(route, /persistent:\s*false/);
   assert.match(route, /Chat history is temporarily unavailable/);

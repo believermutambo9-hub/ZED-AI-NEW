@@ -27,7 +27,7 @@ export function extractMatchup(message = "") {
 }
 
 /**
- * Runs ACE using verified pre-kickoff evidence when the configured football
+ * Runs Zed's football analysis using verified pre-kickoff evidence when the configured football
  * provider can supply it. Missing feeds are reported and never fabricated.
  */
 export async function getAcePredictionChatData(message = "", options = {}) {
@@ -85,7 +85,7 @@ export async function getAcePredictionChatData(message = "", options = {}) {
 
   if (!fixtureVerifiedAndFuture || !teamHistoryVerified) {
     return {
-      source: "ACE statistical engine",
+      source: "Zed football analysis",
       predictionAvailable: false,
       mode: "insufficient_verified_evidence",
       match: {
@@ -198,7 +198,7 @@ export async function getAcePredictionChatData(message = "", options = {}) {
     ? (dataEnriched ? "verified_fixture_with_recent_form" : "verified_fixture_limited_history")
     : (dataEnriched ? "recent_form_enriched_fixture_unverified" : "baseline_or_limited_evidence");
   return {
-    source: "ACE statistical engine",
+    source: "Zed football analysis",
     predictionAvailable: true,
     mode,
     match: prediction.match,

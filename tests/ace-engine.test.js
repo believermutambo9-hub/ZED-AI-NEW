@@ -4,7 +4,7 @@ import { extractMatchup, getAcePredictionChatData } from "../features/ace-engine
 import { PredictionEngine, poissonPmf } from "../ace/models/engine.ts";
 import { MonteCarloSimulator } from "../ace/simulation/monteCarlo.ts";
 
-test("ACE withholds probabilities when the fixture and recent team history are unverified", async () => {
+test("Zed withholds predictions when the fixture and recent team history are unverified", async () => {
   const result = await getAcePredictionChatData("Predict Arsenal vs Chelsea", {
     evidence: {
       provider: "API-Football v3",
@@ -18,7 +18,7 @@ test("ACE withholds probabilities when the fixture and recent team history are u
     }
   });
   assert.ok(result);
-  assert.equal(result.source, "ACE statistical engine");
+  assert.equal(result.source, "Zed football analysis");
   assert.equal(result.predictionAvailable, false);
   assert.equal(result.mode, "insufficient_verified_evidence");
   assert.equal(result.probabilities, null);

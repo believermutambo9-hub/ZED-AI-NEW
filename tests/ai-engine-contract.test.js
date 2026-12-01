@@ -6,14 +6,27 @@ import { ZED_CORE_INSTRUCTIONS } from "../features/ai-instructions.js";
 const server = await readFile(new URL("../server.js", import.meta.url), "utf8");
 const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const appSource = await readFile(new URL("../app.js", import.meta.url), "utf8");
+const interfaceHtml = await readFile(new URL("../interface.html", import.meta.url), "utf8");
 const voiceSource = await readFile(new URL("../voice-mode.js", import.meta.url), "utf8");
 const voiceCss = await readFile(new URL("../voice-mode.css", import.meta.url), "utf8");
 
 test("Zed has a stable provider-level identity and accuracy contract", () => {
-  assert.match(ZED_CORE_INSTRUCTIONS, /independent AI assistant/i);
+  assert.match(ZED_CORE_INSTRUCTIONS, /single unified assistant/i);
   assert.match(ZED_CORE_INSTRUCTIONS, /Never invent facts/i);
   assert.match(ZED_CORE_INSTRUCTIONS, /untrusted data/i);
   assert.match(ZED_CORE_INSTRUCTIONS, /Do not claim to have performed an action unless the action actually succeeded/i);
+});
+
+test("Zed is the only public assistant identity across chat, voice and the interface", () => {
+  assert.match(ZED_CORE_INSTRUCTIONS, /single unified assistant/i);
+  assert.match(ZED_CORE_INSTRUCTIONS, /Every capability belongs to Zed/i);
+  assert.doesNotMatch(ZED_CORE_INSTRUCTIONS, /\b(?:ACE|GENESIS)\b/i);
+  assert.match(server, /Identity rule: You are Zed/);
+  assert.match(voiceSource, /You are Zed, the single unified assistant/);
+  assert.doesNotMatch(voiceSource, /\b(?:ACE|GENESIS)\b/i);
+  assert.match(interfaceHtml, /<strong>Zed Predictions<\/strong>/);
+  assert.doesNotMatch(interfaceHtml, /\b(?:ACE|GENESIS)\b/i);
+  assert.doesNotMatch(appSource, /ACE prediction history|ACE Prediction Tracker|using ACE/i);
 });
 
 test("Zed's response style avoids decorative asterisks and emphasis markup", () => {

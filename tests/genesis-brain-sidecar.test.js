@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("GENESIS sidecar starts privately and rejects unauthenticated brain API requests", async () => {
+test("Zed runtime starts privately and rejects unauthenticated brain API requests", async () => {
   const port = 20_000 + (process.pid % 10_000);
   const token = "genesis-sidecar-test-token";
   const serverPath = path.join(root, "brain", "server.ts");
@@ -32,7 +32,7 @@ test("GENESIS sidecar starts privately and rejects unauthenticated brain API req
   try {
     for (let attempt = 0; attempt < 40; attempt++) {
       if (child.exitCode !== null) {
-        throw new Error(`GENESIS sidecar exited during startup (code ${child.exitCode}).\n${childOutput}`);
+        throw new Error(`Zed runtime exited during startup (code ${child.exitCode}).\n${childOutput}`);
       }
       try {
         const unauthenticated = await fetch(endpoint, { signal: AbortSignal.timeout(1_000) });
@@ -52,7 +52,7 @@ test("GENESIS sidecar starts privately and rejects unauthenticated brain API req
       }
       await new Promise(resolve => setTimeout(resolve, 250));
     }
-    assert.equal(ready, true, "GENESIS sidecar did not become ready within 10 seconds.");
+    assert.equal(ready, true, "Zed runtime did not become ready within 10 seconds.");
   } finally {
     child.kill("SIGTERM");
   }

@@ -1,4 +1,6 @@
 import express from "express";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
@@ -16,6 +18,7 @@ import { getAcePredictionChatData, extractMatchup } from "./features/ace-engine.
 import { listAcePredictions, recordAcePredictionResult } from "./features/ace-prediction-tracker.js";
 import { importHistoricalFootballSeason, getUpcomingTeamFixture } from "./features/football-intelligence.js";
 import { askLocalBrain, getLocalBrainStatus } from "./features/local-brain.js";
+import { createGenesisBrainClient } from "./features/genesis-brain.js";
 
 import {
   footballFeature,
@@ -83,6 +86,36 @@ const PORT =
   process.env.PORT || 10000;
 
 const LOCAL_AI_MODE = String(process.env.ZED_AI_MODE || "").trim().toLowerCase() === "local";
+
+const GENESIS_BRAIN_PORT = Number(process.env.ZED_BRAIN_PORT || (Number(PORT) + 1));
+const GENESIS_BRAIN_TOKEN = process.env.ZED_BRAIN_INTERNAL_TOKEN || randomBytes(32).toString("hex");
+const genesisBrainClient = createGenesisBrainClient({
+  baseUrl: `http://127.0.0.1:${GENESIS_BRAIN_PORT}`,
+  token: GENESIS_BRAIN_TOKEN
+});
+
+let genesisBrainProcess = null;
+if (process.env.NODE_ENV !== "test" && process.env.ZED_DISABLE_GENESIS_BRAIN !== "true") {
+  const brainServerPath = path.join(__dirname, "brain", "server.ts");
+  genesisBrainProcess = spawn(process.execPath, ["--import", "tsx", brainServerPath], {
+    cwd: __dirname,
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      PORT: String(GENESIS_BRAIN_PORT),
+      BRAIN_BIND_HOST: "127.0.0.1",
+      ZED_BRAIN_INTERNAL_TOKEN: GENESIS_BRAIN_TOKEN
+    },
+    stdio: "inherit",
+    windowsHide: true
+  });
+  genesisBrainProcess.on("error", error => {
+    console.error("GENESIS brain sidecar could not start:", error.message);
+  });
+  genesisBrainProcess.on("exit", (code, signal) => {
+    if (code !== 0) console.error("GENESIS brain sidecar stopped:", { code, signal });
+  });
+}
 
 // ============================================================
 // ENVIRONMENT
@@ -978,6 +1011,8 @@ async function askAI(
   inlineData = null,
   userRequest = ""
 ) {
+  return genesisBrainClient.dispatch({ prompt, userRequest, inlineData });
+
   if (!inlineData && LOCAL_AI_MODE) {
     const answer = await askLocalBrain(prompt, userRequest);
     return { answer, provider: "zed-local-brain" };
@@ -3261,6 +3296,7 @@ app.listen(
     console.log("Groq API key: " + (GROQ_API_KEY ? "configured" : "missing"));
     console.log("OpenRouter API key: " + (OPENROUTER_API_KEY ? "configured" : "missing"));
     console.log("Zed local brain: " + (getLocalBrainStatus().configured ? "Ollama endpoint configured" : "Ollama endpoint unavailable"));
+    console.log("GENESIS central brain: " + (genesisBrainProcess && !genesisBrainProcess.killed ? "sidecar started" : "not started"));
     console.log("Zed AI mode: " + (LOCAL_AI_MODE ? "local-only text generation" : "cloud providers"));
     console.log("ImageKit library storage: " +
       (process.env.IMAGEKIT_PRIVATE_KEY && process.env.IMAGEKIT_URL_ENDPOINT ? "configured" : "missing"));

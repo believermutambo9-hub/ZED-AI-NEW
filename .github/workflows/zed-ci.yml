@@ -51,6 +51,8 @@ jobs:
           ls -la brain | head -40
       - name: Run syntax checks and tests
         run: npm test
+      - name: Run the complete GENESIS BRAIN test suite
+        run: npm test --prefix brain
       - name: Smoke test deployed staging health endpoint
         if: github.event_name == 'push' && github.ref == 'refs/heads/zed-reliability-fixes-20261128'
         env:

@@ -57,15 +57,24 @@ export function createGenesisBrainClient({
         throw new Error(data?.error || `GENESIS brain request failed (HTTP ${response.status}).`);
       }
 
+      const brainStatus = typeof data?.status === "string" ? data.status : "unknown";
+      if (brainStatus !== "completed") {
+        throw new Error(`GENESIS brain did not complete the task (status: ${brainStatus}).`);
+      }
+
+      if (data?.verification?.passed !== true) {
+        throw new Error("GENESIS brain response did not pass independent verification.");
+      }
+
       const answer = typeof data?.output === "string" ? data.output.trim() : "";
       if (!answer) throw new Error("GENESIS brain returned no answer.");
 
       return {
         answer,
         provider: "genesis-brain",
-        brainStatus: data.status || "unknown",
+        brainStatus,
         confidence: data.structuredOutput?.confidence ?? null,
-        verification: data.verification?.passed ?? null
+        verification: data.verification.passed
       };
     }
   };

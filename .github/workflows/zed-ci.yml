@@ -74,9 +74,9 @@ jobs:
                   health.newsIntelligence === true &&
                   health.memory?.ready === true &&
                   health.memory?.persistentStorage === true &&
-                  health.genesisBrain?.ready === true &&
-                  health.genesisBrain?.dispatchPassed === true &&
-                  health.genesisBrain?.modulesReady >= 15 &&
+                  health.zedRuntime?.ready === true &&
+                  health.zedRuntime?.dispatchPassed === true &&
+                  health.zedRuntime?.capabilitiesReady >= 15 &&
                   Array.isArray(health.searchProviders) &&
                   health.searchProviders.some(provider => provider.enabled === true);
                 process.exit(ready ? 0 : 1);
@@ -99,9 +99,8 @@ jobs:
             service: health.service,
             searchProviders: health.searchProviders.filter(provider => provider.enabled).map(provider => provider.label),
             persistentStorage: health.memory.persistentStorage,
-            genesisBrain: health.genesisBrain,
+            zedRuntime: health.zedRuntime,
             apiFootballKeyConfigured: health.apiFootball,
-            localBrainConfigured: health.localBrain?.configured === true
           }, null, 2));
           NODE
       - name: Smoke test deployed production health endpoint
@@ -125,9 +124,9 @@ jobs:
                   health.newsIntelligence === true &&
                   health.memory?.ready === true &&
                   health.memory?.persistentStorage === true &&
-                  health.genesisBrain?.ready === true &&
-                  health.genesisBrain?.dispatchPassed === true &&
-                  health.genesisBrain?.modulesReady >= 15 &&
+                  health.zedRuntime?.ready === true &&
+                  health.zedRuntime?.dispatchPassed === true &&
+                  health.zedRuntime?.capabilitiesReady >= 15 &&
                   Array.isArray(health.searchProviders) &&
                   health.searchProviders.some(provider => provider.enabled === true);
                 process.exit(ready ? 0 : 1);
@@ -150,8 +149,7 @@ jobs:
             service: health.service,
             searchProviders: health.searchProviders.filter(provider => provider.enabled).map(provider => provider.label),
             persistentStorage: health.memory.persistentStorage,
-            genesisBrain: health.genesisBrain,
+            zedRuntime: health.zedRuntime,
             apiFootballKeyConfigured: health.apiFootball,
-            localBrainConfigured: health.localBrain?.configured === true
           }, null, 2));
           NODE

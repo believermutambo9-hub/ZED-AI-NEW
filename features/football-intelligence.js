@@ -58,7 +58,7 @@ export function getFootballIntelligenceStatus() {
     providerStatus: getFootballProviderStatus(),
     footballDataConfigured: Boolean(process.env.FOOTBALL_DATA_API_TOKEN),
     firestoreClientInitialized: firestoreAvailable,
-    fallback: "ACE baseline with explicit low-confidence disclosure"
+    fallback: "Zed evidence-limited baseline with explicit low-confidence disclosure"
   };
 }
 
@@ -883,7 +883,7 @@ function mapInjuries(records, homeId, awayId) {
 }
 
 /**
- * Resolve a single club's next scheduled fixture before asking ACE to analyse
+ * Resolve a single club's next scheduled fixture before running Zed's football analysis
  * it. The opponent is always taken from a provider response, never guessed.
  */
 function normalizeUpcomingProviderFixture(match, teamName, source, nowMs = Date.now()) {
@@ -1291,7 +1291,7 @@ export async function collectFootballEvidence({
     try {
       const alternative = await collectAvailableProviderEvidence(homeTeam, awayTeam, fetchImpl);
       if (alternative?.providerAvailable) {
-        alternative.missingInputs.unshift("API-Football evidence was unavailable; ACE used available alternative football providers.");
+        alternative.missingInputs.unshift("API-Football evidence was unavailable; Zed used available alternative football providers.");
         return alternative;
       }
     } catch { /* retain original provider diagnostic */ }

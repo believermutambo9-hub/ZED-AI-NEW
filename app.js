@@ -2568,10 +2568,10 @@ function openExploreView() {
   openFeaturePanel("Explore Zed", content);
 }
 
-async function openAcePredictionTrackerView() {
+async function openZedPredictionHistoryView() {
   const content = document.createElement("div");
   const intro = document.createElement("p");
-  intro.textContent = "Review your ACE prediction history, see recorded accuracy by competition and compare goal-market performance. Only predictions that pass ACE's evidence checks are saved.";
+  intro.textContent = "Review your Zed prediction history, see recorded accuracy by competition and compare goal-market performance. Zed saves predictions only when the available evidence passes its checks.";
   intro.style.cssText = "color:#777;line-height:1.55;margin-bottom:14px;";
   const actions = document.createElement("div");
   actions.className = "zed-library-actions";
@@ -2585,7 +2585,7 @@ async function openAcePredictionTrackerView() {
   analyseButton.textContent = "Analyse a match";
   analyseButton.addEventListener("click", () => {
     closeFeaturePanel();
-    messageInput.value = "Analyse this football match using ACE and verified available evidence: ";
+    messageInput.value = "Analyse this football match using Zed's verified data and evidence checks: ";
     messageInput.focus();
   });
   actions.append(refreshButton, analyseButton);
@@ -2619,7 +2619,7 @@ async function openAcePredictionTrackerView() {
   const list = document.createElement("div");
   list.className = "zed-library-list";
   content.append(intro, actions, notice, stats, competitionHeading, competitions, marketHeading, markets, historyHeading, filter, list);
-  openFeaturePanel("ACE Prediction Tracker", content);
+  openFeaturePanel("Zed Predictions", content);
   let records = [];
   let loading = false;
 
@@ -2651,7 +2651,7 @@ async function openAcePredictionTrackerView() {
       const empty = document.createElement("p");
       empty.className = "zed-library-status";
       empty.textContent = records.length ? "There are no predictions in this filter." :
-        "No eligible ACE predictions have been saved yet. Evidence-backed predictions will appear here automatically.";
+        "No verified predictions have been saved yet. Zed adds eligible predictions here automatically.";
       list.append(empty);
       return;
     }
@@ -2995,7 +2995,7 @@ document.querySelectorAll("[data-zed-view]").forEach(button => {
       openFeaturePanel("Projects", content);
       loadProjects();
     } else if (view === "scheduled") openScheduledView();
-    else if (view === "ace-tracker") openAcePredictionTrackerView();
+    else if (view === "predictions") openZedPredictionHistoryView();
     else if (view === "explore") openExploreView();
   });
 });

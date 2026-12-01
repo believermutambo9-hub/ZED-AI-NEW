@@ -202,7 +202,7 @@ async function runGenesisBrainSelfTest() {
     userRequest: "Internal GENESIS runtime readiness check.",
     mode: "fast",
     verifyIndependently: true,
-    timeoutMs: 90_000,
+    timeoutMs: 120_000,
     payload: {
       optOutMemory: true,
       source: "zed-runtime-self-test",

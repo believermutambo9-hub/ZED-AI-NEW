@@ -83,7 +83,7 @@ test("GENESIS client rejects completed results that failed independent verificat
   });
 
   await assert.rejects(
-    client.dispatch({ prompt: "Hello" }),
+    client.dispatch({ prompt: "Hello", userId: "firebase-user-123" }),
     /did not pass independent verification/
   );
 });

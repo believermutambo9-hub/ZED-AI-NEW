@@ -69,6 +69,7 @@ jobs:
                 const ready =
                   health.ok === true &&
                   health.service === "zed" &&
+                  health.deployCommit === process.env.GITHUB_SHA &&
                   health.webSearch === true &&
                   health.newsIntelligence === true &&
                   health.memory?.ready === true &&
@@ -86,7 +87,7 @@ jobs:
               healthy=true
               break
             fi
-            echo "$HEALTH_TARGET health is not ready yet (HTTP ${status:-no response}); retrying (${attempt}/24)."
+            echo "$HEALTH_TARGET health is not ready yet (HTTP ${status:-no response}); retrying (${attempt}/60)."
             sleep 5
           done
           test "$healthy" = "true"
@@ -119,6 +120,7 @@ jobs:
                 const ready =
                   health.ok === true &&
                   health.service === "zed" &&
+                  health.deployCommit === process.env.GITHUB_SHA &&
                   health.webSearch === true &&
                   health.newsIntelligence === true &&
                   health.memory?.ready === true &&
@@ -136,7 +138,7 @@ jobs:
               healthy=true
               break
             fi
-            echo "$HEALTH_TARGET health is not ready yet (HTTP ${status:-no response}); retrying (${attempt}/24)."
+            echo "$HEALTH_TARGET health is not ready yet (HTTP ${status:-no response}); retrying (${attempt}/60)."
             sleep 5
           done
           test "$healthy" = "true"

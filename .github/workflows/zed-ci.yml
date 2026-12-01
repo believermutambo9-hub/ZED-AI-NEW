@@ -73,6 +73,9 @@ jobs:
                   health.newsIntelligence === true &&
                   health.memory?.ready === true &&
                   health.memory?.persistentStorage === true &&
+                  health.genesisBrain?.ready === true &&
+                  health.genesisBrain?.dispatchPassed === true &&
+                  health.genesisBrain?.modulesReady >= 15 &&
                   Array.isArray(health.searchProviders) &&
                   health.searchProviders.some(provider => provider.enabled === true);
                 process.exit(ready ? 0 : 1);
@@ -95,6 +98,7 @@ jobs:
             service: health.service,
             searchProviders: health.searchProviders.filter(provider => provider.enabled).map(provider => provider.label),
             persistentStorage: health.memory.persistentStorage,
+            genesisBrain: health.genesisBrain,
             apiFootballKeyConfigured: health.apiFootball,
             localBrainConfigured: health.localBrain?.configured === true
           }, null, 2));
@@ -119,6 +123,9 @@ jobs:
                   health.newsIntelligence === true &&
                   health.memory?.ready === true &&
                   health.memory?.persistentStorage === true &&
+                  health.genesisBrain?.ready === true &&
+                  health.genesisBrain?.dispatchPassed === true &&
+                  health.genesisBrain?.modulesReady >= 15 &&
                   Array.isArray(health.searchProviders) &&
                   health.searchProviders.some(provider => provider.enabled === true);
                 process.exit(ready ? 0 : 1);
@@ -141,6 +148,7 @@ jobs:
             service: health.service,
             searchProviders: health.searchProviders.filter(provider => provider.enabled).map(provider => provider.label),
             persistentStorage: health.memory.persistentStorage,
+            genesisBrain: health.genesisBrain,
             apiFootballKeyConfigured: health.apiFootball,
             localBrainConfigured: health.localBrain?.configured === true
           }, null, 2));

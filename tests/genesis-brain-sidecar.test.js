@@ -10,9 +10,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 test("GENESIS sidecar starts privately and rejects unauthenticated brain API requests", async () => {
   const port = 20_000 + (process.pid % 10_000);
   const token = "genesis-sidecar-test-token";
-  const serverPath = serverPath;
+  const serverPath = path.join(root, "brain", "server.ts");
   assert.ok(fs.existsSync(serverPath), `Pinned BRAIN submodule is missing server.ts. brain directory: ${fs.existsSync(path.join(root, "brain")) ? fs.readdirSync(path.join(root, "brain")).join(", ") : "missing"}`);
-  const child = spawn(process.execPath, ["--import", "tsx", path.join(root, "brain", "server.ts")], {
+  const child = spawn(process.execPath, ["--import", "tsx", serverPath], {
     cwd: root,
     env: {
       ...process.env,

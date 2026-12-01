@@ -50,3 +50,37 @@ test("GENESIS client surfaces brain service errors without silently falling back
     /Brain unavailable/
   );
 });
+
+test("GENESIS client rejects partial results even when an answer is present", async () => {
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async () => new Response(JSON.stringify({
+      status: "partial",
+      output: "A partial answer.",
+      structuredOutput: { confidence: 0.91 },
+      verification: { passed: false }
+    }), { status: 200, headers: { "content-type": "application/json" } })
+  });
+
+  await assert.rejects(
+    client.dispatch({ prompt: "Hello" }),
+    /did not complete the task \(status: partial\)/
+  );
+});
+
+test("GENESIS client rejects completed results that failed independent verification", async () => {
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async () => new Response(JSON.stringify({
+      status: "completed",
+      output: "An answer that did not pass verification.",
+      structuredOutput: { confidence: 0.91 },
+      verification: { passed: false }
+    }), { status: 200, headers: { "content-type": "application/json" } })
+  });
+
+  await assert.rejects(
+    client.dispatch({ prompt: "Hello" }),
+    /did not pass independent verification/
+  );
+});

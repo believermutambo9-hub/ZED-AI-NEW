@@ -35,6 +35,14 @@ jobs:
           node-version: 26.13.1
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Verify GENESIS submodule checkout
+        run: |
+          echo "Submodule HEAD:"
+          git -C brain rev-parse HEAD
+          echo "Tracked BRAIN root files:"
+          git -C brain ls-tree --name-only HEAD | head -40
+          echo "Working BRAIN root files after install:"
+          ls -la brain | head -40
       - name: Run syntax checks and tests
         run: npm test
       - name: Smoke test deployed staging health endpoint

@@ -1607,6 +1607,9 @@ app.get(
         error: genesisBrainReadiness.error
       },
 
+      deployCommit:
+        process.env.RENDER_GIT_COMMIT || null,
+
       localBrain:
         getLocalBrainStatus(),
 

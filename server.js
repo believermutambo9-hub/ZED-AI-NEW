@@ -90,8 +90,7 @@ const LOCAL_AI_MODE = String(process.env.ZED_AI_MODE || "").trim().toLowerCase()
 const GENESIS_BRAIN_PORT = Number(process.env.ZED_BRAIN_PORT || (Number(PORT) + 1));
 const GENESIS_BRAIN_TOKEN = process.env.ZED_BRAIN_INTERNAL_TOKEN || randomBytes(32).toString("hex");
 const GENESIS_BRAIN_REQUIRED =
-  process.env.NODE_ENV !== "test" &&
-  process.env.ZED_DISABLE_GENESIS_BRAIN !== "true";
+  process.env.NODE_ENV !== "test";
 const genesisBrainClient = createGenesisBrainClient({
   baseUrl: `http://127.0.0.1:${GENESIS_BRAIN_PORT}`,
   token: GENESIS_BRAIN_TOKEN
@@ -200,6 +199,8 @@ async function runGenesisBrainSelfTest() {
       "Do not invent or omit either stage."
     ].join(" "),
     userRequest: "Internal GENESIS runtime readiness check.",
+    userId: "zed-runtime-self-test",
+    sessionId: "zed-runtime-self-test",
     mode: "fast",
     verifyIndependently: true,
     timeoutMs: 120_000,
@@ -1136,10 +1137,17 @@ async function askOpenRouter(
 async function askAI(
   prompt,
   inlineData = null,
-  userRequest = ""
+  userRequest = "",
+  identity = {}
 ) {
-  if (process.env.ZED_USE_LEGACY_AI !== "true") {
-    return genesisBrainClient.dispatch({ prompt, userRequest, inlineData });
+  if (process.env.NODE_ENV !== "test" || process.env.ZED_USE_LEGACY_AI !== "true") {
+    return genesisBrainClient.dispatch({
+      prompt,
+      userRequest,
+      inlineData,
+      userId: identity.userId,
+      sessionId: identity.sessionId
+    });
   }
 
   if (!inlineData && LOCAL_AI_MODE) {
@@ -1599,6 +1607,9 @@ app.get(
         error: genesisBrainReadiness.error
       },
 
+      deployCommit:
+        process.env.RENDER_GIT_COMMIT || null,
+
       localBrain:
         getLocalBrainStatus(),
 
@@ -1651,7 +1662,10 @@ app.get(
     try {
       const result =
         await askAI(
-          "Reply with exactly: Zed is working."
+          "Reply with exactly: Zed is working.",
+          null,
+          "",
+          { userId: req.user.uid }
         );
 
       res.json({
@@ -3160,7 +3174,8 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
           uploadedFile?.inlineData && !uploadedFile.extractedText?.trim()
             ? uploadedFile.inlineData
             : null,
-          userMessage
+          userMessage,
+          { userId, sessionId: conversationId || conversation.id }
         );
       console.info("Zed chat performance:", JSON.stringify({
         provider: result.provider,

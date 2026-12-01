@@ -18,11 +18,14 @@ test("GENESIS client sends Zed prompts through the authenticated brain dispatch 
     }
   });
 
-  const result = await client.dispatch({ prompt: "Answer the user's question.", userRequest: "Hello" });
+  const result = await client.dispatch({ prompt: "Answer the user's question.", userRequest: "Hello", userId: "firebase-user-123", sessionId: "chat-123" });
   assert.equal(captured.url, "http://127.0.0.1:10001/api/brain/dispatch");
   assert.equal(captured.options.headers.Authorization, "Bearer test-only-secret");
   assert.equal(captured.body.intent, "Answer the user's question.");
   assert.equal(captured.body.payload.source, "zed");
+  assert.equal(captured.body.role, "operator");
+  assert.equal(captured.body.context.userId, "firebase-user-123");
+  assert.equal(captured.body.context.sessionId, "chat-123");
   assert.equal(result.answer, "Zed is ready.");
   assert.equal(result.provider, "genesis-brain");
   assert.equal(result.verification, true);
@@ -34,7 +37,7 @@ test("GENESIS client rejects missing credentials before making a request", async
     fetchImpl: async () => { called = true; }
   });
   await assert.rejects(
-    client.dispatch({ prompt: "Hello" }),
+    client.dispatch({ prompt: "Hello", userId: "firebase-user-123" }),
     /private GENESIS brain token is not configured/
   );
   assert.equal(called, false);
@@ -46,7 +49,7 @@ test("GENESIS client surfaces brain service errors without silently falling back
     fetchImpl: async () => new Response(JSON.stringify({ error: "Brain unavailable" }), { status: 503 })
   });
   await assert.rejects(
-    client.dispatch({ prompt: "Hello" }),
+    client.dispatch({ prompt: "Hello", userId: "firebase-user-123" }),
     /Brain unavailable/
   );
 });
@@ -63,7 +66,7 @@ test("GENESIS client rejects partial results even when an answer is present", as
   });
 
   await assert.rejects(
-    client.dispatch({ prompt: "Hello" }),
+    client.dispatch({ prompt: "Hello", userId: "firebase-user-123" }),
     /did not complete the task \(status: partial\)/
   );
 });
@@ -80,7 +83,20 @@ test("GENESIS client rejects completed results that failed independent verificat
   });
 
   await assert.rejects(
-    client.dispatch({ prompt: "Hello" }),
+    client.dispatch({ prompt: "Hello", userId: "firebase-user-123" }),
     /did not pass independent verification/
   );
+});
+
+test("GENESIS client rejects dispatch without an authenticated user identity", async () => {
+  let called = false;
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async () => { called = true; }
+  });
+  await assert.rejects(
+    client.dispatch({ prompt: "Hello" }),
+    /valid authenticated Zed user ID/
+  );
+  assert.equal(called, false);
 });

@@ -11,8 +11,10 @@ on:
     branches:
       - zed-online-brain-staging
       - zed-reliability-fixes-20261128
+      - main
       - 'fix/**'
       - 'feature/**'
+      - zed-genesis-brain-connect-20261201
 
 permissions:
   contents: read
@@ -31,18 +33,33 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 26.13.1
+      - name: Verify GENESIS submodule before dependency installation
+        run: |
+          echo "Submodule HEAD before npm install:"
+          git -C brain rev-parse HEAD
+          echo "BRAIN server entrypoint before npm install:"
+          test -f brain/server.ts && echo present || (echo missing; ls -la brain; exit 1)
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Verify GENESIS submodule checkout
+        run: |
+          echo "Submodule HEAD:"
+          git -C brain rev-parse HEAD
+          echo "Tracked BRAIN root files:"
+          git -C brain ls-tree --name-only HEAD | head -40
+          echo "Working BRAIN root files after install:"
+          ls -la brain | head -40
       - name: Run syntax checks and tests
         run: npm test
       - name: Smoke test deployed staging health endpoint
         if: github.event_name == 'push' && github.ref == 'refs/heads/zed-reliability-fixes-20261128'
         env:
-          STAGING_HEALTH_URL: https://zed-voice-staging.onrender.com/health
+          HEALTH_URL: https://zed-voice-staging.onrender.com/health
+          HEALTH_TARGET: staging
         run: |
           healthy=false
           for attempt in {1..24}; do
-            status=$(curl --silent --show-error --output /tmp/zed-health.json --write-out "%{http_code}" "$STAGING_HEALTH_URL" || true)
+            status=$(curl --silent --show-error --output /tmp/zed-health.json --write-out "%{http_code}" "$HEALTH_URL" || true)
             if [ "$status" = "200" ] && node -e '
               const fs = require("node:fs");
               try {
@@ -64,7 +81,7 @@ jobs:
               healthy=true
               break
             fi
-            echo "Staging app has not reached the expected deployed health state (HTTP ${status:-no response}); retrying (${attempt}/24)."
+            echo "$HEALTH_TARGET health is not ready yet (HTTP ${status:-no response}); retrying (${attempt}/24)."
             sleep 5
           done
           test "$healthy" = "true"
@@ -72,8 +89,57 @@ jobs:
           import fs from "node:fs";
           const health = JSON.parse(fs.readFileSync("/tmp/zed-health.json", "utf8"));
           console.log(JSON.stringify({
+            target: process.env.HEALTH_TARGET,
             service: health.service,
             searchProviders: health.searchProviders.filter(provider => provider.enabled).map(provider => provider.label),
-            persistentStorage: health.memory.persistentStorage
+            persistentStorage: health.memory.persistentStorage,
+            apiFootballKeyConfigured: health.apiFootball,
+            localBrainConfigured: health.localBrain?.configured === true
+          }, null, 2));
+          NODE
+      - name: Smoke test deployed production health endpoint
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          HEALTH_URL: https://zed-ai-h7h4.onrender.com/health
+          HEALTH_TARGET: production
+        run: |
+          healthy=false
+          for attempt in {1..24}; do
+            status=$(curl --silent --show-error --output /tmp/zed-health.json --write-out "%{http_code}" "$HEALTH_URL" || true)
+            if [ "$status" = "200" ] && node -e '
+              const fs = require("node:fs");
+              try {
+                const health = JSON.parse(fs.readFileSync("/tmp/zed-health.json", "utf8"));
+                const ready =
+                  health.ok === true &&
+                  health.service === "zed" &&
+                  health.webSearch === true &&
+                  health.newsIntelligence === true &&
+                  health.memory?.ready === true &&
+                  health.memory?.persistentStorage === true &&
+                  Array.isArray(health.searchProviders) &&
+                  health.searchProviders.some(provider => provider.enabled === true);
+                process.exit(ready ? 0 : 1);
+              } catch {
+                process.exit(1);
+              }
+            '; then
+              healthy=true
+              break
+            fi
+            echo "$HEALTH_TARGET health is not ready yet (HTTP ${status:-no response}); retrying (${attempt}/24)."
+            sleep 5
+          done
+          test "$healthy" = "true"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const health = JSON.parse(fs.readFileSync("/tmp/zed-health.json", "utf8"));
+          console.log(JSON.stringify({
+            target: process.env.HEALTH_TARGET,
+            service: health.service,
+            searchProviders: health.searchProviders.filter(provider => provider.enabled).map(provider => provider.label),
+            persistentStorage: health.memory.persistentStorage,
+            apiFootballKeyConfigured: health.apiFootball,
+            localBrainConfigured: health.localBrain?.configured === true
           }, null, 2));
           NODE

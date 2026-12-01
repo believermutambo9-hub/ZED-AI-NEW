@@ -73,20 +73,54 @@ export function createGenesisBrainClient({
 
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(`Zed could not complete this request (HTTP ${response.status}). Please try again.`);
+        if (process.env.NODE_ENV !== "test") {
+          const upstreamError = String(data?.error || data?.message || "")
+            .replace(/(api[_ -]?key|token|authorization)\\s*[:=]\\s*\\S+/gi, "$1=[redacted]")
+            .slice(0, 220);
+          console.error("Zed private dispatch rejected:", {
+            httpStatus: response.status,
+            upstreamError: upstreamError || "No upstream diagnostic was returned."
+          });
+        }
+        throw new Error("Zed could not complete this request. Please try again.");
       }
 
       const brainStatus = typeof data?.status === "string" ? data.status : "unknown";
       if (brainStatus !== "completed") {
-        throw new Error(`Zed could not complete the request. Please try again.`);
+        if (process.env.NODE_ENV !== "test") {
+          console.error("Zed private dispatch did not complete:", {
+            dispatchStatus: brainStatus,
+            verificationPassed: data?.verification?.passed === true,
+            outputPresent: typeof data?.output === "string" && data.output.trim().length > 0,
+            missingReasonCount: Array.isArray(data?.missingInputs) ? data.missingInputs.length : null
+          });
+        }
+        throw new Error("Zed could not complete the request. Please try again.");
       }
 
       if (data?.verification?.passed !== true) {
+        if (process.env.NODE_ENV !== "test") {
+          console.error("Zed private dispatch verification failed:", {
+            dispatchStatus: brainStatus,
+            verificationPassed: false,
+            verificationReasonCount: Array.isArray(data?.verification?.reasons)
+              ? data.verification.reasons.length
+              : null
+          });
+        }
         throw new Error("Zed could not verify this response, so it has withheld the result.");
       }
 
       const answer = typeof data?.output === "string" ? data.output.trim() : "";
-      if (!answer) throw new Error("Zed received no usable answer. Please try again.");
+      if (!answer) {
+        if (process.env.NODE_ENV !== "test") {
+          console.error("Zed private dispatch returned no usable answer:", {
+            dispatchStatus: brainStatus,
+            verificationPassed: data?.verification?.passed === true
+          });
+        }
+        throw new Error("Zed received no usable answer. Please try again.");
+      }
 
       return {
         answer,

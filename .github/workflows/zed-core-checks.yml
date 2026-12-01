@@ -11,6 +11,7 @@ on:
       - zed-sidebar-polish
       - ace-engine-staging-integration
       - ace-reliability-fixes
+      - zed-genesis-brain-connect-20261201
   pull_request:
     branches:
       - main
@@ -23,6 +24,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:

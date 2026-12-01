@@ -1,0 +1,36 @@
+name: Attach the complete GENESIS brain
+
+on:
+  push:
+    branches:
+      - zed-genesis-brain-connect-20261201
+
+permissions:
+  contents: write
+
+jobs:
+  attach-brain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Zed
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Attach the pinned BRAIN repository without copying or deleting files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git ls-files --stage brain | grep -q '^160000 '; then
+            git submodule add https://github.com/believermutambo9-hub/BRAIN.git brain
+          else
+            git submodule update --init brain
+          fi
+          git -C brain fetch origin 37e2fe7548ffc765b7ec7eab03011b03a1aa975f
+          git -C brain checkout 37e2fe7548ffc765b7ec7eab03011b03a1aa975f
+          git add .gitmodules brain
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Attach complete GENESIS BRAIN as pinned submodule"
+          git push origin HEAD:zed-genesis-brain-connect-20261201

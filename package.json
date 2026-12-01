@@ -9,7 +9,7 @@
     "test": "npm run check && node --import tsx --test",
     "start:local": "node --env-file-if-exists=.env.local --import tsx scripts/start-local.js",
     "import:football-history": "node --import tsx scripts/import-football-history.js",
-    "postinstall": "npm install --prefix brain --omit=dev --no-audit --no-fund --ignore-scripts"
+    "postinstall": "npm install --prefix brain --omit=dev --no-audit --no-fund --ignore-scripts --legacy-peer-deps"
   },
   "dependencies": {
     "express": "^5.1.0",

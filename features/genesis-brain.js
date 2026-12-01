@@ -32,8 +32,8 @@ export function createGenesisBrainClient({
       if (inlineData) {
         const dataBase64 = String(inlineData.data || "");
         const mimeType = String(inlineData.mimeType || "");
-        if (!/^image\/[a-z0-9.+-]+$/i.test(mimeType) || !dataBase64 || dataBase64.length > 6_000_000) {
-          throw new Error("The GENESIS brain cannot accept this image payload; use a supported image under the brain attachment limit.");
+        if (!/^[a-z]+\/[a-z0-9.+-]+$/i.test(mimeType) || !dataBase64 || dataBase64.length > 6_000_000) {
+          throw new Error("The GENESIS brain cannot accept this media payload; use a supported file under the brain attachment limit.");
         }
         payload.attachments = [{
           name: "zed-upload",

@@ -559,6 +559,12 @@ function createSettingsPanel() {
       #zedSettingsPanel input:not([type="checkbox"]) {min-width:0;flex:1;padding:10px 12px;border:1px solid rgba(255,255,255,.17);border-radius:10px;background:var(--settings-bg);color:inherit;font:inherit;font-size:13px}
       #zedSettingsPanel .settings-action {padding:10px 14px;border:1px solid rgba(120,160,255,.35);border-radius:10px;background:rgba(120,160,255,.14);color:inherit;font:inherit;font-size:13px;cursor:pointer}
       #zedSettingsPanel .settings-action:disabled {opacity:.45;cursor:not-allowed}
+      #zedSettingsPanel .settings-status {font-size:12px;font-weight:600;white-space:nowrap}
+      #zedSettingsPanel .settings-memory-list {display:flex;flex-direction:column;gap:10px;margin-top:12px}
+      #zedSettingsPanel .settings-memory-item {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:10px}
+      #zedSettingsPanel .settings-memory-content {min-width:0;flex:1;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+      html[data-theme="light"] #zedSettingsPanel .settings-memory-item {border-color:#e5e5e5}
+      @media(max-width:700px) {#zedSettingsPanel .settings-memory-item {gap:8px} #zedSettingsPanel .settings-memory-item .settings-action {padding:8px 10px}}
       #zedSettingsPanel .settings-saved {min-height:18px;margin-top:14px;color:#80c99a;font-size:12px}
       #zedSettingsPanel .settings-account {font-size:13px;color:var(--text-secondary,#999);overflow-wrap:anywhere}
       html[data-theme="light"] #zedSettingsPanel {background:#fff;color:#202123;border-color:#e5e5e5}
@@ -597,6 +603,10 @@ function createSettingsPanel() {
         <div class="settings-nav-label">Account</div>
         <button type="button" data-settings-page="account" aria-controls="zedSettingsContent">♙ <span>Account</span></button>
         <button type="button" data-settings-page="personalisation" aria-controls="zedSettingsContent">✧ <span>Personalisation</span></button>
+        <div class="settings-nav-label">Intelligence</div>
+        <button type="button" data-settings-page="intelligence" aria-controls="zedSettingsContent">✦ <span>AI &amp; Intelligence</span></button>
+        <div class="settings-nav-label">Your data</div>
+        <button type="button" data-settings-page="memory" aria-controls="zedSettingsContent">▤ <span>Chat &amp; Memory</span></button>
       </nav>
       <main class="settings-content" id="zedSettingsContent">
         <h2 class="settings-section-title">Appearance</h2>
@@ -689,6 +699,159 @@ function renderSettingsPage(page) {
     });
     textSize?.addEventListener("change", () => saveAppearancePreferences({ textSize: textSize.value }));
     density?.addEventListener("change", () => saveAppearancePreferences({ density: density.value }));
+    return;
+  }
+
+  if (page === "intelligence") {
+    content.innerHTML = `
+      <h2 class="settings-section-title">AI &amp; Intelligence</h2>
+      <p class="settings-section-copy">Check whether Zed's main assistant and live information services are currently available.</p>
+      <div class="settings-group">
+        <div class="settings-row">
+          <div><div class="settings-label">Zed assistant</div><div class="settings-help">Availability of the main response and verification service.</div></div>
+          <span id="zedIntelligenceAssistant" class="settings-status" role="status">Checking…</span>
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-label">Live information</div><div class="settings-help">Availability of connected web information sources.</div></div>
+          <span id="zedIntelligenceSearch" class="settings-status" role="status">Checking…</span>
+        </div>
+      </div>
+      <div class="settings-help" id="zedIntelligenceCheckedAt" aria-live="polite"></div>
+      <button id="zedIntelligenceRefresh" type="button" class="settings-action" style="margin-top:16px">Refresh status</button>
+      <div id="zedIntelligenceError" class="settings-saved" role="status" aria-live="polite"></div>
+    `;
+    const refresh = async () => {
+      const assistant = content.querySelector("#zedIntelligenceAssistant");
+      const search = content.querySelector("#zedIntelligenceSearch");
+      const checked = content.querySelector("#zedIntelligenceCheckedAt");
+      const errorBox = content.querySelector("#zedIntelligenceError");
+      if (assistant) assistant.textContent = "Checking…";
+      if (search) search.textContent = "Checking…";
+      if (errorBox) errorBox.textContent = "";
+      try {
+        const response = await apiFetch("/api/settings/intelligence");
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Status could not be loaded.");
+        if (assistant) assistant.textContent = data.assistant?.ready ? "Available" : "Not ready";
+        if (search) search.textContent = data.liveInformation?.available
+          ? "Available · " + Number(data.liveInformation.enabledSources || 0) + " sources"
+          : "Unavailable";
+        if (checked) checked.textContent = data.assistant?.checkedAt
+          ? "Last readiness check: " + new Date(data.assistant.checkedAt).toLocaleString()
+          : "No readiness check time is available.";
+      } catch (error) {
+        if (assistant) assistant.textContent = "Status unavailable";
+        if (search) search.textContent = "Status unavailable";
+        if (errorBox) errorBox.textContent = error.message || "Could not check Zed's status.";
+      }
+    };
+    content.querySelector("#zedIntelligenceRefresh")?.addEventListener("click", () => void refresh());
+    void refresh();
+    return;
+  }
+
+  if (page === "memory") {
+    content.innerHTML = `
+      <h2 class="settings-section-title">Chat &amp; Memory</h2>
+      <p class="settings-section-copy">Review saved memories associated with your account. Removing a memory does not delete chat conversations.</p>
+      <div class="settings-group">
+        <div class="settings-row">
+          <div><div class="settings-label">Chat history</div><div class="settings-help" id="zedChatHistorySummary">Checking saved conversations…</div></div>
+          <span class="settings-status" id="zedChatHistoryStatus">Checking…</span>
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-label">Saved memories</div><div class="settings-help" id="zedMemorySummary">Loading your saved memories…</div></div>
+          <button id="zedMemoryRefresh" type="button" class="settings-action">Refresh</button>
+        </div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-label">Your saved memories</div>
+        <div id="zedMemoryList" class="settings-memory-list" aria-live="polite"></div>
+        <button id="zedMemoryClearAll" type="button" class="settings-action" style="margin-top:14px" disabled>Delete all saved memories</button>
+      </div>
+      <div id="zedMemoryStatus" class="settings-saved" role="status" aria-live="polite"></div>
+    `;
+    const list = content.querySelector("#zedMemoryList");
+    const summary = content.querySelector("#zedMemorySummary");
+    const status = content.querySelector("#zedMemoryStatus");
+    const clearAll = content.querySelector("#zedMemoryClearAll");
+    const load = async () => {
+      if (list) list.replaceChildren();
+      if (summary) summary.textContent = "Loading your saved memories…";
+      if (status) status.textContent = "";
+      try {
+        const [memoryResponse, chatsResponse] = await Promise.all([
+          apiFetch("/api/memory"),
+          apiFetch("/api/chats")
+        ]);
+        const [memoryData, chatsData] = await Promise.all([memoryResponse.json(), chatsResponse.json()]);
+        if (!memoryResponse.ok || !memoryData.ok) throw new Error(memoryData.error || "Saved memories could not be loaded.");
+        if (summary) summary.textContent = (memoryData.memories?.length || 0) + " saved memories";
+        if (clearAll) clearAll.disabled = !Array.isArray(memoryData.memories) || memoryData.memories.length === 0;
+        const chatSummary = content.querySelector("#zedChatHistorySummary");
+        const chatStatus = content.querySelector("#zedChatHistoryStatus");
+        if (chatSummary) chatSummary.textContent = chatsData?.persistent
+          ? (chatsData.chats?.length || 0) + " conversations saved to your account."
+          : "Chat history is not currently confirmed as persistent.";
+        if (chatStatus) chatStatus.textContent = chatsData?.persistent ? "Available" : "Unavailable";
+        if (!Array.isArray(memoryData.memories) || memoryData.memories.length === 0) {
+          if (list) {
+            const empty = document.createElement("p");
+            empty.className = "settings-help";
+            empty.textContent = "You have no saved memories.";
+            list.appendChild(empty);
+          }
+          return;
+        }
+        for (const memoryItem of memoryData.memories) {
+          const row = document.createElement("div");
+          row.className = "settings-memory-item";
+          const details = document.createElement("div");
+          details.className = "settings-memory-content";
+          details.textContent = String(memoryItem.content || "Saved memory");
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "settings-action";
+          remove.textContent = "Delete";
+          remove.setAttribute("aria-label", "Delete saved memory");
+          remove.addEventListener("click", async () => {
+            remove.disabled = true;
+            try {
+              const response = await apiFetch("/api/memory/" + encodeURIComponent(memoryItem.id), { method: "DELETE" });
+              const data = await response.json();
+              if (!response.ok || !data.ok || !data.deleted) throw new Error(data.error || "Memory could not be deleted.");
+              if (status) status.textContent = "Saved memory deleted.";
+              await load();
+            } catch (error) {
+              remove.disabled = false;
+              if (status) status.textContent = error.message || "Memory could not be deleted.";
+            }
+          });
+          row.append(details, remove);
+          list?.appendChild(row);
+        }
+      } catch (error) {
+        if (summary) summary.textContent = "Could not load saved memories.";
+        if (status) status.textContent = error.message || "Please try again.";
+        if (clearAll) clearAll.disabled = true;
+      }
+    };
+    content.querySelector("#zedMemoryRefresh")?.addEventListener("click", () => void load());
+    clearAll?.addEventListener("click", async () => {
+      if (!state.userId || !window.confirm("Delete all saved memories for this account? This cannot be undone.")) return;
+      clearAll.disabled = true;
+      try {
+        const response = await apiFetch("/api/memory/user/" + encodeURIComponent(state.userId), { method: "DELETE" });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Saved memories could not be deleted.");
+        if (status) status.textContent = "All saved memories were deleted.";
+        await load();
+      } catch (error) {
+        if (status) status.textContent = error.message || "Saved memories could not be deleted.";
+        clearAll.disabled = false;
+      }
+    });
+    void load();
     return;
   }
 

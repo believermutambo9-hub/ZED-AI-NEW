@@ -319,8 +319,11 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
           results: Array.isArray(data?.results) ? data.results.slice(0, 12).map(item => ({
             title: String(item?.title || "").slice(0, 300),
             url: String(item?.url || "").slice(0, 1500),
-            snippet: String(item?.snippet || item?.description || "").slice(0, 1800),
-            publishedAt: String(item?.publishedAt || item?.date || "").slice(0, 80),
+            snippet: String(item?.snippet || item?.summary || item?.description || "").slice(0, 1800),
+            publishedAt: String(item?.published || item?.pubDate || item?.date || item?.publishedAt || "").slice(0, 80),
+            dateLabel: String(item?.dateLabel || "").slice(0, 80),
+            indexedAt: String(item?.indexedAt || "").slice(0, 80),
+            provider: String(item?.provider || "").slice(0, 80),
             source: String(item?.source || item?.domain || "").slice(0, 120)
           })) : [],
           message: String(data?.message || "").slice(0, 500)
@@ -336,8 +339,11 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
           results: Array.isArray(data?.results) ? data.results.slice(0, 12).map(item => ({
             title: String(item?.title || "").slice(0, 300),
             url: String(item?.url || "").slice(0, 1500),
-            snippet: String(item?.snippet || item?.description || "").slice(0, 1800),
-            publishedAt: String(item?.publishedAt || item?.date || "").slice(0, 80),
+            snippet: String(item?.snippet || item?.summary || item?.description || "").slice(0, 1800),
+            publishedAt: String(item?.published || item?.pubDate || item?.date || item?.publishedAt || "").slice(0, 80),
+            dateLabel: String(item?.dateLabel || "").slice(0, 80),
+            indexedAt: String(item?.indexedAt || "").slice(0, 80),
+            provider: String(item?.provider || "").slice(0, 80),
             source: String(item?.source || item?.domain || "").slice(0, 120)
           })) : [],
           message: String(data?.message || "").slice(0, 500)

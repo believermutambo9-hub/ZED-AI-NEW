@@ -593,7 +593,7 @@ function createSettingsPanel() {
     <div class="settings-layout">
       <nav class="settings-nav" aria-label="Settings sections">
         <div class="settings-nav-label">Preferences</div>
-        <button type="button" aria-current="page" aria-controls="zedSettingsAppearance">◐ <span>Appearance</span></button>
+        <button type="button" data-settings-page="appearance" aria-current="page" aria-controls="zedSettingsContent">◐ <span>Appearance</span></button>
         <div class="settings-nav-label">Account</div>
         <button type="button" data-settings-page="account" aria-controls="zedSettingsContent">♙ <span>Account</span></button>
         <button type="button" data-settings-page="personalisation" aria-controls="zedSettingsContent">✧ <span>Personalisation</span></button>
@@ -625,7 +625,7 @@ function createSettingsPanel() {
   settingsPanel.querySelectorAll("[data-settings-page]").forEach(button => {
     button.addEventListener("click", () => {
       const page = button.dataset.settingsPage;
-      settingsPanel.querySelectorAll("[data-settings-page]").forEach(item => {
+      settingsPanel.querySelectorAll(".settings-nav button").forEach(item => {
         if (item.dataset.settingsPage === page) item.setAttribute("aria-current", "page");
         else item.removeAttribute("aria-current");
       });
@@ -654,6 +654,43 @@ let settingsPreferencesLoaded = false;
 function renderSettingsPage(page) {
   const content = document.getElementById("zedSettingsContent");
   if (!content) return;
+
+  if (page === "appearance") {
+    content.innerHTML = `
+      <h2 class="settings-section-title">Appearance</h2>
+      <p class="settings-section-copy">Choose how Zed looks and feels on this device. Your choices are saved automatically.</p>
+      <div class="settings-group">
+        <div class="settings-row">
+          <div><div class="settings-label">Theme</div><div class="settings-help">Switch between dark and light appearance.</div></div>
+          <select id="zedSettingsTheme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-label">Text size</div><div class="settings-help">Adjust the overall interface text size.</div></div>
+          <select id="zedSettingsTextSize" aria-label="Text size"><option value="small">Small</option><option value="medium">Default</option><option value="large">Large</option></select>
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-label">Interface density</div><div class="settings-help">Choose how compact or spacious interface elements feel.</div></div>
+          <select id="zedSettingsDensity" aria-label="Interface density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+        </div>
+      </div>
+      <div class="settings-account">Signed in as <span id="zedSettingsAccount">${escapeSettingsText(state.firebaseUser?.email || "Signed in user")}</span></div>
+      <div id="zedSettingsSaved" class="settings-saved" role="status" aria-live="polite"></div>
+    `;
+    const saved = readAppearancePreferences();
+    const theme = content.querySelector("#zedSettingsTheme");
+    const textSize = content.querySelector("#zedSettingsTextSize");
+    const density = content.querySelector("#zedSettingsDensity");
+    if (theme) theme.value = document.documentElement.dataset.theme === "light" ? "light" : saved.theme;
+    if (textSize) textSize.value = saved.textSize;
+    if (density) density.value = saved.density;
+    theme?.addEventListener("change", () => {
+      window.zedApplyTheme?.(theme.value);
+      saveAppearancePreferences({ theme: theme.value });
+    });
+    textSize?.addEventListener("change", () => saveAppearancePreferences({ textSize: textSize.value }));
+    density?.addEventListener("change", () => saveAppearancePreferences({ density: density.value }));
+    return;
+  }
 
   if (page === "account") {
     const user = state.firebaseUser;

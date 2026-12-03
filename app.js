@@ -551,7 +551,19 @@ function createSettingsPanel() {
       #zedSettingsPanel .settings-help {margin-top:5px;color:var(--text-secondary,#999);font-size:12px;line-height:1.45}
       #zedSettingsPanel select {min-width:150px;padding:10px 12px;border:1px solid rgba(255,255,255,.17);border-radius:10px;background:var(--settings-bg);color:inherit;font:inherit;font-size:13px}
       #zedSettingsPanel .settings-saved {min-height:18px;margin-top:14px;color:#80c99a;font-size:12px}
-      #zedSettingsPanel .settings-account {font-size:13px;color:var(--text-secondary,#999);overflow-wrap:anywhere}\n      html[data-text-size="small"] {font-size:14px}\n      html[data-text-size="medium"] {font-size:16px}\n      html[data-text-size="large"] {font-size:18px}\n      html[data-interface-density="compact"] .message {margin-bottom:18px}\n      html[data-interface-density="compact"] .recent-chat, html[data-interface-density="compact"] .sidebar-item {min-height:36px;padding-top:6px!important;padding-bottom:6px!important}\n      html[data-interface-density="compact"] .composer {min-height:56px;padding:5px}\n      html[data-interface-density="compact"] .messages {padding-top:22px}
+      #zedSettingsPanel .settings-account {font-size:13px;color:var(--text-secondary,#999);overflow-wrap:anywhere}
+      html[data-theme="light"] #zedSettingsPanel {background:#fff;color:#202123;border-color:#e5e5e5}
+      html[data-theme="light"] #zedSettingsPanel .settings-head,
+      html[data-theme="light"] #zedSettingsPanel .settings-nav {border-color:#e8e8e8}
+      html[data-theme="light"] #zedSettingsPanel .settings-subtitle,
+      html[data-theme="light"] #zedSettingsPanel .settings-help,
+      html[data-theme="light"] #zedSettingsPanel .settings-account {color:#686868}
+      html[data-theme="light"] #zedSettingsPanel .settings-group {background:#fafafa;border-color:#e8e8e8}
+      html[data-theme="light"] #zedSettingsPanel .settings-nav button[aria-current="page"] {background:#edf3ff;color:#174ea6}
+      html[data-theme="light"] #zedSettingsPanel .settings-nav button:not(:disabled):hover {background:#f0f0f0}
+      html[data-theme="light"] #zedSettingsPanel .settings-close {background:#f5f5f5;color:#202123;border-color:#e5e5e5}
+      html[data-theme="light"] #zedSettingsPanel select {background:#fff;color:#202123;border-color:#d8d8d8}
+\n      html[data-text-size="small"] {font-size:14px}\n      html[data-text-size="medium"] {font-size:16px}\n      html[data-text-size="large"] {font-size:18px}\n      html[data-interface-density="compact"] .message {margin-bottom:18px}\n      html[data-interface-density="compact"] .recent-chat, html[data-interface-density="compact"] .sidebar-item {min-height:36px;padding-top:6px!important;padding-bottom:6px!important}\n      html[data-interface-density="compact"] .composer {min-height:56px;padding:5px}\n      html[data-interface-density="compact"] .messages {padding-top:22px}
       @media(max-width:700px) {
         #zedSettingsPanel {inset:0;max-width:none;max-height:none;border-radius:0;border:0}
         #zedSettingsPanel .settings-head {padding:17px 18px}

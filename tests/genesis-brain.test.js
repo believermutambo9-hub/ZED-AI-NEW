@@ -8,6 +8,33 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
     baseUrl: "http://127.0.0.1:10001/",
     token: "test-only-secret",
     fetchImpl: async (url, options) => {
+      if (url.endsWith("/api/brain/status")) {
+        return new Response(JSON.stringify({
+          defaultModel: "gemini-4-hydrogen",
+          defaultThinkingMode: "xhigh",
+          modules: [{ kind: "reasoning", enabled: true, state: "ready" }],
+          capabilities: [{
+            id: "cap:oracle_prediction",
+            name: "GENESIS Oracle Quantitative Forecasting Pack",
+            domain: "prediction",
+            description: "Monte Carlo and Bayesian forecasting.",
+            boundary: "direct",
+            available: true,
+            requiredPermissions: [],
+            tags: ["prediction", "forecast"]
+          }, {
+            id: "cap:image_studio",
+            name: "Image Synthesis Studio",
+            domain: "creative",
+            description: "Image generation requiring a paid model.",
+            boundary: "permission_required",
+            available: false,
+            requiredPermissions: ["model:paid_tier"],
+            tags: ["image"]
+          }],
+          tools: [{ name: "verified_research", description: "Research using verified sources.", domain: "research", tags: ["search"] }]
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
       captured = { url, options, body: JSON.parse(options.body) };
       return new Response(JSON.stringify({
         status: "completed",
@@ -26,6 +53,13 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
   assert.equal(captured.body.role, "operator");
   assert.equal(captured.body.context.userId, "firebase-user-123");
   assert.equal(captured.body.context.sessionId, "chat-123");
+  assert.equal(captured.body.payload.genesisCapabilityContext.defaultModel, "gemini-4-hydrogen");
+  assert.equal(captured.body.payload.genesisCapabilityContext.capabilities.length, 2);
+  assert.equal(captured.body.payload.genesisCapabilityContext.capabilities[0].available, true);
+  assert.equal(captured.body.payload.genesisCapabilityContext.capabilities[1].boundary, "permission_required");
+  assert.equal(captured.body.payload.genesisCapabilityContext.tools[0].name, "verified_research");
+  assert.match(captured.body.payload.zedFullPrompt, /LIVE GENESIS CAPABILITY REGISTRY/);
+  assert.match(captured.body.payload.zedFullPrompt, /permission_required/);
   assert.equal(result.answer, "Zed is ready.");
   assert.equal(result.provider, "zed");
   assert.equal(result.verification, true);

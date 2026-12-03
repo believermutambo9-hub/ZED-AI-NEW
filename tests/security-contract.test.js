@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { zipSync } from "fflate";
 import * as XLSX from "xlsx";
 
-const [server, history, memory, app, pkg, html, fileAnalysis, webSearchModule, uiEnhancements, css] = await Promise.all([
+const [server, history, memory, app, pkg, html, fileAnalysis, webSearchModule, uiEnhancements, css, genesisPrediction] = await Promise.all([
   readFile(new URL("../server.js", import.meta.url), "utf8"),
   readFile(new URL("../storage/chat-history.js", import.meta.url), "utf8"),
   readFile(new URL("../features/memory.js", import.meta.url), "utf8"),
@@ -14,7 +14,8 @@ const [server, history, memory, app, pkg, html, fileAnalysis, webSearchModule, u
   readFile(new URL("../features/file-analysis.js", import.meta.url), "utf8"),
   readFile(new URL("../web-search.js", import.meta.url), "utf8"),
   readFile(new URL("../ui-enhancements.js", import.meta.url), "utf8"),
-  readFile(new URL("../styles.css", import.meta.url), "utf8")
+  readFile(new URL("../styles.css", import.meta.url), "utf8"),
+  readFile(new URL("../brain/src/brain/modules/prediction.ts", import.meta.url), "utf8")
 ]);
 const aiInstructions = await readFile(new URL("../features/ai-instructions.js", import.meta.url), "utf8");
 
@@ -686,13 +687,16 @@ test("chat API suppresses football source links and validates generic web-source
   assert.match(route, /\.slice\(0, 12\)/);
 });
 
-test("Zed's football predictions require verified numeric provenance and disclose data limitations", () => {
-  assert.match(server, /Only report numerical probabilities.*current Zed analysis data/s);
-  assert.match(server, /never calculate, estimate, round, fill in or reconstruct missing numbers/i);
-  assert.match(server, /actual home\/away sample counts/);
-  assert.match(server, /recent-form proxies as proxies/);
-  assert.match(server, /Label Zed's expected goals as model estimates/);
-  assert.match(server, /If required provenance is missing, say that the prediction cannot yet be verified/);
+test("GENESIS football predictions require verified numeric provenance and disclose data limitations", () => {
+  assert.match(server, /getFootballPredictionEvidence/);
+  assert.match(server, /predictionIntent: true/);
+  assert.match(server, /footballEvidence: footballPredictionEvidence/);
+  assert.doesNotMatch(server, /getAcePredictionChatData/);
+  assert.match(genesisPrediction, /evaluateFootballPredictionEvidence/);
+  assert.match(genesisPrediction, /homeSamples >= 5 && awaySamples >= 5/);
+  assert.match(genesisPrediction, /Never invent injuries, lineups, bookmaker odds, team statistics, kickoff times, or market prices/);
+  assert.match(genesisPrediction, /No football prediction issued/);
+  assert.match(genesisPrediction, /const llmOptions: RawMatchupOptionInput\[\] = footballPredictionIntent/);
 });
 
 test("chat UI renders web sources as safe clickable links", () => {

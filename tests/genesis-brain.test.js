@@ -69,6 +69,7 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
   assert.equal(captured.body.payload.source, "zed");
   assert.equal(captured.body.role, "operator");
   assert.equal(captured.body.mode, "fast");
+  assert.equal(captured.body.verifyIndependently, false);
   assert.deepEqual(captured.body.targetModules, ["security", "reasoning", "verification"]);
   assert.equal(captured.body.context.userId, "firebase-user-123");
   assert.equal(captured.body.context.sessionId, "chat-123");
@@ -248,6 +249,7 @@ test("Zed returns GENESIS Oracle forecast scenarios in the final prediction answ
 
   assert.equal(dispatchBody.payload.predictionIntent, true);
   assert.equal(dispatchBody.mode, "balanced");
+  assert.equal(dispatchBody.verifyIndependently, true);
   assert.equal(result.oracleDetails.overallConfidence, 0.72);
   assert.equal(result.confidence, 0.72);
   assert.match(result.answer, /Zed match forecast/);
@@ -327,4 +329,5 @@ test("Zed keeps balanced GENESIS thinking for multimodal requests", async () => 
 
   assert.equal(dispatchBody.mode, "balanced");
   assert.equal(dispatchBody.attachments.length, 1);
+  assert.equal(dispatchBody.verifyIndependently, true);
 });

@@ -10,9 +10,11 @@ function formatGenesisPrediction(oracleDetails) {
     ? oracleDetails.risks.filter(value => typeof value === "string" && value.trim()).slice(0, 6)
     : [];
   const confidence = Number(oracleDetails.overallConfidence);
-  const matchup = oracleDetails.matchupAnalysis && typeof oracleDetails.matchupAnalysis === "object"
-    ? oracleDetails.matchupAnalysis
-    : null;
+  const matchup = oracleDetails.matchupSafetyAnalysis && typeof oracleDetails.matchupSafetyAnalysis === "object"
+    ? oracleDetails.matchupSafetyAnalysis
+    : oracleDetails.matchupAnalysis && typeof oracleDetails.matchupAnalysis === "object"
+      ? oracleDetails.matchupAnalysis
+      : null;
 
   if (scenarios.length === 0) {
     if (risks.length === 0 && confidence !== 0) return "";

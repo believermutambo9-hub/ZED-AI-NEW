@@ -3078,11 +3078,21 @@ app.post(
       // CURRENT MEMORY
       // ------------------------------------------------------
 
+      let userPreferences = {
+        responseLength: "concise",
+        tone: "natural",
+        useMemory: true
+      };
+      try {
+        userPreferences = await getUserPreferences(userId);
+      } catch (error) {
+        console.warn("Personalisation preferences unavailable; using defaults:", error.message);
+      }
+
       const memoryContext =
-        getRelevantMemoryContext(
-          userId,
-          userMessage
-        );
+        userPreferences.useMemory
+          ? getRelevantMemoryContext(userId, userMessage)
+          : "";
 
       // ------------------------------------------------------
       // HISTORY
@@ -3406,8 +3416,24 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
       // FINAL AI PROMPT
       // ------------------------------------------------------
 
-      const finalPrompt =
-        prompt;
+      const personalisationInstructions = [
+        "User communication preferences (follow unless the request requires a different format):",
+        userPreferences.responseLength === "detailed"
+          ? "Give a detailed, well-structured explanation when useful."
+          : userPreferences.responseLength === "standard"
+            ? "Use a balanced level of detail; explain important points without unnecessary repetition."
+            : "Be concise and direct; include only details that help answer the request.",
+        userPreferences.tone === "professional"
+          ? "Use a professional, clear and respectful tone."
+          : userPreferences.tone === "friendly"
+            ? "Use a warm, friendly and natural tone."
+            : "Use a natural, conversational tone.",
+        userPreferences.useMemory
+          ? "Relevant saved user memories may be used when supplied in context."
+          : "Do not use saved long-term memories to personalise this response."
+      ].join("\\n");
+
+      const finalPrompt = `${personalisationInstructions}\\n\\n${prompt}`;
 
       // ------------------------------------------------------
       // AI

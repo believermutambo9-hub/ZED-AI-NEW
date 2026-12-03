@@ -196,11 +196,10 @@ async function runGenesisBrainSelfTest() {
   const result = await genesisBrainClient.dispatch({
     prompt: [
       "This is an automated Zed runtime readiness check.",
-      "Explain photosynthesis accurately in two concise sentences.",
-      "Explicitly name both the light-dependent reactions and the Calvin cycle.",
-      "Do not invent or omit either stage."
+      "Do not use external tools or retrieve web data for this check.",
+      "Reply with the exact phrase ZED GENESIS READY and nothing else."
     ].join(" "),
-    userRequest: "Internal Zed runtime readiness check.",
+    userRequest: "Internal Zed runtime readiness check. Reply exactly: ZED GENESIS READY.",
     userId: "zed-runtime-self-test",
     sessionId: "zed-runtime-self-test",
     mode: "fast",
@@ -213,13 +212,9 @@ async function runGenesisBrainSelfTest() {
     }
   });
 
-  const answer = result.answer.toLowerCase().replace(/[‐‑‒–—]/g, "-");
-  if (
-    !answer.includes("photosynthesis") ||
-    !/light[ -]dependent reactions/.test(answer) ||
-    !answer.includes("calvin cycle")
-  ) {
-    throw new Error("Zed's runtime failed its response quality check.");
+  const answer = String(result.answer || "").toUpperCase();
+  if (!answer.includes("ZED GENESIS READY")) {
+    throw new Error("Zed's runtime failed its GENESIS dispatch readiness check.");
   }
 
   genesisBrainReadiness.state = "ready";

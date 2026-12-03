@@ -221,7 +221,28 @@ test("Zed returns GENESIS Oracle forecast scenarios in the final prediction answ
     prompt: "Use the GENESIS prediction engine.",
     userRequest: "Predict the verified fixture.",
     userId: "firebase-user-123",
-    payload: { predictionIntent: true, footballEvidence: { predictionAvailable: true } }
+    payload: {
+      predictionIntent: true,
+      footballEvidence: {
+        predictionAvailable: true,
+        match: {
+          homeTeam: "Arsenal",
+          awayTeam: "Chelsea",
+          competition: "Premier League",
+          kickoffTime: "2026-12-04T20:00:00Z"
+        },
+        evidence: {
+          provider: "Multi-source football evidence",
+          sources: ["API-Football v3", "Football-data.org"],
+          teamSamples: { home: 5, away: 6 },
+          injuriesChecked: true,
+          lineupsChecked: false,
+          marketOdds: null,
+          dataRetrievedAt: "2026-12-03T08:00:00Z"
+        },
+        missingInputs: ["Confirmed starting lineups not yet available."]
+      }
+    }
   });
 
   assert.equal(dispatchBody.payload.predictionIntent, true);
@@ -232,6 +253,13 @@ test("Zed returns GENESIS Oracle forecast scenarios in the final prediction answ
   assert.match(result.answer, /Home win — 63.0%/);
   assert.match(result.answer, /Zed forecast confidence: 72.0%/);
   assert.match(result.answer, /Away-team lineup not confirmed/);
+  assert.match(result.answer, /Fixture: Arsenal vs Chelsea/);
+  assert.match(result.answer, /Sources: API-Football v3, Football-data.org/);
+  assert.match(result.answer, /Home 5 completed matches; Away 6 completed matches/);
+  assert.match(result.answer, /Injury feed: checked/);
+  assert.match(result.answer, /Confirmed lineups: not checked/);
+  assert.match(result.answer, /Bookmaker odds: unavailable/);
+  assert.match(result.answer, /Confirmed starting lineups not yet available/);
 });
 
 test("Zed clearly reports a withheld Zed football prediction", async () => {

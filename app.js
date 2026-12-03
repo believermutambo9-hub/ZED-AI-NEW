@@ -513,163 +513,153 @@ function updateAccountPanel() {
 // SETTINGS PANEL
 // ============================================================
 function createSettingsPanel() {
-  if (settingsPanel) {
-    return;
-  }
-  settingsPanel =
-    document.createElement("div");
-  settingsPanel.id =
-    "zedSettingsPanel";
-  settingsPanel.style.cssText = `
-    position:fixed;
-    left:50%;
-    top:50%;
-    transform:translate(-50%,-50%) scale(.96);
-    width:min(92vw, 430px);
-    max-height:80vh;
-    overflow:auto;
-    z-index:1000;
-    display:none;
-    background:rgba(42,44,51,.82);
-    border:1px solid rgba(255,255,255,.13);
-    border-radius:26px;
-    padding:22px;
-    box-shadow:
-      0 30px 90px rgba(0,0,0,.45),
-      inset 0 1px 0 rgba(255,255,255,.16);
-    backdrop-filter:blur(35px) saturate(150%);
-    -webkit-backdrop-filter:blur(35px) saturate(150%);
-    color:#f5f5f5;
-  `;
+  if (settingsPanel) return;
+  settingsPanel = document.createElement("section");
+  settingsPanel.id = "zedSettingsPanel";
+  settingsPanel.className = "zed-settings-workspace";
+  settingsPanel.setAttribute("role", "dialog");
+  settingsPanel.setAttribute("aria-modal", "true");
+  settingsPanel.setAttribute("aria-labelledby", "zedSettingsTitle");
   settingsPanel.innerHTML = `
-    <div style="
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      margin-bottom:20px;
-    ">
-      <div>
-        <div style="
-          font-size:20px;
-          font-weight:700;
-        ">Settings</div>
-        <div style="
-          color:#929292;
-          font-size:12px;
-          margin-top:4px;
-        ">Customize your Zed experience</div>
-      </div>
-      <button id="zedSettingsClose"
-        aria-label="Close settings"
-        style="
-          width:36px;
-          height:36px;
-          border-radius:50%;
-          background:rgba(255,255,255,.08);
-          border:1px solid rgba(255,255,255,.10);
-          color:#fff;
-          cursor:pointer;
-          font-size:18px;
-        ">×</button>
-    </div>
-    <div style="
-      padding:15px;
-      margin-bottom:10px;
-      border-radius:17px;
-      background:rgba(255,255,255,.06);
-      border:1px solid rgba(255,255,255,.08);
-    ">
-      <div style="font-weight:600;">Appearance</div>
-      <div style="
-        color:#929292;
-        font-size:12px;
-        margin-top:5px;
-      ">
-        Zed uses the Liquid Glass interface.
-      </div>
-    </div>
-    <div style="
-      padding:15px;
-      margin-bottom:10px;
-      border-radius:17px;
-      background:rgba(255,255,255,.06);
-      border:1px solid rgba(255,255,255,.08);
-    ">
-      <div style="font-weight:600;">Account</div>
-      <div id="zedSettingsAccount"
-        style="
-          color:#929292;
-          font-size:12px;
-          margin-top:5px;
-        ">
-      </div>
-    </div>
-    <div style="
-      padding:15px;
-      border-radius:17px;
-      background:rgba(255,255,255,.06);
-      border:1px solid rgba(255,255,255,.08);
-    ">
-      <div style="font-weight:600;">Zed</div>
-      <div style="
-        color:#929292;
-        font-size:12px;
-        margin-top:5px;
-      ">
-        Your conversations, files and AI tools are managed by Zed.
-      </div>
+    <style>
+      #zedSettingsPanel, #zedSettingsPanel * { box-sizing:border-box; }
+      #zedSettingsPanel {
+        --settings-bg:var(--panel-bg,#202127);
+        position:fixed; inset:4vh 4vw; z-index:1000; display:none;
+        max-width:1120px; max-height:92vh; margin:auto; overflow:hidden;
+        color:var(--text-primary,#f5f5f5); background:var(--settings-bg);
+        border:1px solid var(--border-color,rgba(255,255,255,.12)); border-radius:22px;
+        box-shadow:0 28px 90px rgba(0,0,0,.48);
+        font:inherit;
+      }
+      #zedSettingsPanel .settings-head {display:flex;align-items:center;justify-content:space-between;padding:22px 26px;border-bottom:1px solid rgba(255,255,255,.09)}
+      #zedSettingsPanel .settings-heading {font-size:22px;font-weight:700;letter-spacing:-.4px}
+      #zedSettingsPanel .settings-subtitle {margin-top:4px;color:var(--text-secondary,#9b9ba4);font-size:13px}
+      #zedSettingsPanel .settings-close {width:38px;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:inherit;font-size:22px;cursor:pointer}
+      #zedSettingsPanel .settings-layout {display:grid;grid-template-columns:230px minmax(0,1fr);min-height:0;height:calc(100% - 83px)}
+      #zedSettingsPanel .settings-nav {padding:18px 12px;border-right:1px solid rgba(255,255,255,.09);overflow:auto}
+      #zedSettingsPanel .settings-nav-label {padding:8px 12px;color:var(--text-secondary,#999);font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+      #zedSettingsPanel .settings-nav button {display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;margin:2px 0;border:0;border-radius:10px;background:transparent;color:inherit;text-align:left;font:inherit;font-size:13px;cursor:pointer}
+      #zedSettingsPanel .settings-nav button[aria-current="page"] {background:rgba(120,160,255,.16);color:var(--text-primary,#fff)}
+      #zedSettingsPanel .settings-content {padding:28px 32px;overflow:auto}
+      #zedSettingsPanel .settings-section-title {margin:0 0 6px;font-size:19px;font-weight:650}
+      #zedSettingsPanel .settings-section-copy {margin:0 0 24px;color:var(--text-secondary,#999);font-size:13px;line-height:1.55}
+      #zedSettingsPanel .settings-group {margin:0 0 16px;padding:18px 20px;border:1px solid rgba(255,255,255,.1);border-radius:15px;background:rgba(255,255,255,.035)}
+      #zedSettingsPanel .settings-row {display:flex;align-items:center;justify-content:space-between;gap:20px}
+      #zedSettingsPanel .settings-row + .settings-row {margin-top:18px;padding-top:18px;border-top:1px solid rgba(255,255,255,.08)}
+      #zedSettingsPanel .settings-label {font-size:14px;font-weight:600}
+      #zedSettingsPanel .settings-help {margin-top:5px;color:var(--text-secondary,#999);font-size:12px;line-height:1.45}
+      #zedSettingsPanel select {min-width:150px;padding:10px 12px;border:1px solid rgba(255,255,255,.17);border-radius:10px;background:var(--settings-bg);color:inherit;font:inherit;font-size:13px}
+      #zedSettingsPanel .settings-saved {min-height:18px;margin-top:14px;color:#80c99a;font-size:12px}
+      #zedSettingsPanel .settings-account {font-size:13px;color:var(--text-secondary,#999);overflow-wrap:anywhere}
+      @media(max-width:700px) {
+        #zedSettingsPanel {inset:0;max-width:none;max-height:none;border-radius:0;border:0}
+        #zedSettingsPanel .settings-head {padding:17px 18px}
+        #zedSettingsPanel .settings-layout {grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);height:calc(100% - 75px)}
+        #zedSettingsPanel .settings-nav {display:flex;gap:6px;padding:9px 12px;border-right:0;border-bottom:1px solid rgba(255,255,255,.09);overflow-x:auto}
+        #zedSettingsPanel .settings-nav-label {display:none}
+        #zedSettingsPanel .settings-nav button {width:auto;white-space:nowrap;padding:9px 12px}
+        #zedSettingsPanel .settings-content {padding:22px 16px}
+        #zedSettingsPanel .settings-group {padding:15px}
+      }
+      @media(prefers-reduced-motion:reduce) {#zedSettingsPanel * {scroll-behavior:auto!important;transition:none!important}}
+    </style>
+    <header class="settings-head">
+      <div><div id="zedSettingsTitle" class="settings-heading">Settings</div><div class="settings-subtitle">Make Zed work the way you prefer</div></div>
+      <button id="zedSettingsClose" class="settings-close" type="button" aria-label="Close settings">×</button>
+    </header>
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="Settings sections">
+        <div class="settings-nav-label">Preferences</div>
+        <button type="button" aria-current="page" aria-controls="zedSettingsAppearance">◐ <span>Appearance</span></button>
+        <div class="settings-nav-label">Account</div>
+        <button type="button" aria-label="Account settings will be added in the next stage" disabled style="opacity:.45;cursor:not-allowed">♙ <span>Account</span></button>
+        <button type="button" aria-label="Personalisation settings will be added in the next stage" disabled style="opacity:.45;cursor:not-allowed">✧ <span>Personalisation</span></button>
+      </nav>
+      <main class="settings-content" id="zedSettingsAppearance">
+        <h2 class="settings-section-title">Appearance</h2>
+        <p class="settings-section-copy">Choose how Zed looks and feels on this device. Your choices are saved automatically.</p>
+        <div class="settings-group">
+          <div class="settings-row">
+            <div><div class="settings-label">Theme</div><div class="settings-help">Switch between dark and light appearance.</div></div>
+            <select id="zedSettingsTheme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+          </div>
+          <div class="settings-row">
+            <div><div class="settings-label">Text size</div><div class="settings-help">Adjust the overall interface text size.</div></div>
+            <select id="zedSettingsTextSize" aria-label="Text size"><option value="small">Small</option><option value="medium">Default</option><option value="large">Large</option></select>
+          </div>
+          <div class="settings-row">
+            <div><div class="settings-label">Interface density</div><div class="settings-help">Choose how compact or spacious interface elements feel.</div></div>
+            <select id="zedSettingsDensity" aria-label="Interface density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+          </div>
+        </div>
+        <div class="settings-account">Signed in as <span id="zedSettingsAccount"></span></div>
+        <div id="zedSettingsSaved" class="settings-saved" role="status" aria-live="polite"></div>
+      </main>
     </div>
   `;
   document.body.appendChild(settingsPanel);
-  document
-    .getElementById("zedSettingsClose")
-    ?.addEventListener(
-      "click",
-      closeSettings
-    );
+  document.getElementById("zedSettingsClose")?.addEventListener("click", closeSettings);
+
+  const saved = readAppearancePreferences();
+  const theme = document.getElementById("zedSettingsTheme");
+  const textSize = document.getElementById("zedSettingsTextSize");
+  const density = document.getElementById("zedSettingsDensity");
+  if (theme) theme.value = document.documentElement.dataset.theme === "light" ? "light" : saved.theme;
+  if (textSize) textSize.value = saved.textSize;
+  if (density) density.value = saved.density;
+  theme?.addEventListener("change", () => {
+    window.zedApplyTheme?.(theme.value);
+    saveAppearancePreferences({ theme: theme.value });
+  });
+  textSize?.addEventListener("change", () => saveAppearancePreferences({ textSize: textSize.value }));
+  density?.addEventListener("change", () => saveAppearancePreferences({ density: density.value }));
+}
+function readAppearancePreferences() {
+  const defaults = { theme: "dark", textSize: "medium", density: "comfortable" };
+  try {
+    const stored = JSON.parse(localStorage.getItem("zed-appearance") || "{}");
+    return {
+      theme: stored.theme === "light" ? "light" : "dark",
+      textSize: ["small", "medium", "large"].includes(stored.textSize) ? stored.textSize : defaults.textSize,
+      density: stored.density === "compact" ? "compact" : "comfortable"
+    };
+  } catch { return defaults; }
+}
+function saveAppearancePreferences(changes) {
+  const current = readAppearancePreferences();
+  const next = { ...current, ...changes };
+  try {
+    localStorage.setItem("zed-appearance", JSON.stringify(next));
+    const root = document.documentElement;
+    root.dataset.textSize = next.textSize;
+    root.dataset.interfaceDensity = next.density;
+    const saved = document.getElementById("zedSettingsSaved");
+    if (saved) saved.textContent = "Changes saved on this device";
+  } catch {
+    const saved = document.getElementById("zedSettingsSaved");
+    if (saved) saved.textContent = "Could not save these settings in this browser";
+  }
 }
 function openSettings() {
-  if (!settingsPanel) {
-    createSettingsPanel();
-  }
-  if (accountPanel) {
-    accountPanel.style.display =
-      "none";
-  }
-  const accountText =
-    document.getElementById(
-      "zedSettingsAccount"
-    );
-  if (accountText) {
-    accountText.textContent =
-      state.firebaseUser?.email ||
-      "Signed in user";
-  }
-  settingsPanel.style.display =
-    "block";
-  requestAnimationFrame(() => {
-    if (settingsPanel) {
-      settingsPanel.style.transform =
-        "translate(-50%,-50%) scale(1)";
-    }
-  });
-  state.settingsOpen =
-    true;
+  if (!settingsPanel) createSettingsPanel();
+  if (accountPanel) accountPanel.style.display = "none";
+  const accountText = document.getElementById("zedSettingsAccount");
+  if (accountText) accountText.textContent = state.firebaseUser?.email || "Signed in user";
+  const saved = readAppearancePreferences();
+  document.documentElement.dataset.textSize = saved.textSize;
+  document.documentElement.dataset.interfaceDensity = saved.density;
+  const themeSelect = document.getElementById("zedSettingsTheme");
+  if (themeSelect) themeSelect.value = document.documentElement.dataset.theme === "light" ? "light" : saved.theme;
+  settingsPanel.style.display = "block";
+  state.settingsOpen = true;
+  document.getElementById("zedSettingsClose")?.focus();
 }
 function closeSettings() {
-  if (!settingsPanel) {
-    return;
-  }
-  settingsPanel.style.transform =
-    "translate(-50%,-50%) scale(.96)";
-  state.settingsOpen =
-    false;
-  setTimeout(() => {
-    if (settingsPanel) {
-      settingsPanel.style.display =
-        "none";
-    }
-  }, 140);
+  if (!settingsPanel) return;
+  settingsPanel.style.display = "none";
+  state.settingsOpen = false;
+  settingsBtn?.focus();
 }
 // ============================================================
 // MENU BACKDROP

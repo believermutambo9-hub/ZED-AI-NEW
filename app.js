@@ -561,6 +561,8 @@ function createSettingsPanel() {
       #zedSettingsPanel .settings-action:disabled {opacity:.45;cursor:not-allowed}
       #zedSettingsPanel .settings-status {font-size:12px;font-weight:600;white-space:nowrap}
       #zedSettingsPanel .settings-memory-list {display:flex;flex-direction:column;gap:10px;margin-top:12px}
+      #zedSettingsPanel .settings-nav-label {padding:12px 10px 4px;color:var(--settings-muted);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+      #zedSettingsPanel input[type="checkbox"] {width:18px;height:18px;accent-color:var(--settings-accent);flex:0 0 auto}
       #zedSettingsPanel .settings-memory-item {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:10px}
       #zedSettingsPanel .settings-memory-content {min-width:0;flex:1;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
       html[data-theme="light"] #zedSettingsPanel .settings-memory-item {border-color:#e5e5e5}
@@ -607,6 +609,12 @@ function createSettingsPanel() {
         <button type="button" data-settings-page="intelligence" aria-controls="zedSettingsContent">✦ <span>AI &amp; Intelligence</span></button>
         <div class="settings-nav-label">Your data</div>
         <button type="button" data-settings-page="memory" aria-controls="zedSettingsContent">▤ <span>Chat &amp; Memory</span></button>
+        <div class="settings-nav-label">Experience</div>
+        <button type="button" data-settings-page="voice" aria-controls="zedSettingsContent">♫ <span>Voice</span></button>
+        <button type="button" data-settings-page="files" aria-controls="zedSettingsContent">▧ <span>Files &amp; Storage</span></button>
+        <div class="settings-nav-label">Security</div>
+        <button type="button" data-settings-page="privacy" aria-controls="zedSettingsContent">♢ <span>Privacy &amp; Security</span></button>
+        <button type="button" data-settings-page="about" aria-controls="zedSettingsContent">ⓘ <span>About Zed</span></button>
       </nav>
       <main class="settings-content" id="zedSettingsContent">
         <h2 class="settings-section-title">Appearance</h2>
@@ -699,6 +707,205 @@ function renderSettingsPage(page) {
     });
     textSize?.addEventListener("change", () => saveAppearancePreferences({ textSize: textSize.value }));
     density?.addEventListener("change", () => saveAppearancePreferences({ density: density.value }));
+    return;
+  }
+
+  if (page === "voice") {
+    content.innerHTML = `
+      <h2 class="settings-section-title">Voice</h2>
+      <p class="settings-section-copy">Control spoken replies. Voice dictation and live voice availability also depend on your browser and device permissions.</p>
+      <div class="settings-group">
+        <div class="settings-row">
+          <div><div class="settings-label">Spoken replies</div><div class="settings-help">Let Zed read normal chat replies aloud.</div></div>
+          <input type="checkbox" id="zedVoiceSpoken" aria-label="Enable spoken replies">
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-label">Speech speed</div><div class="settings-help">Adjust how quickly replies are spoken.</div></div>
+          <select id="zedVoiceRate" aria-label="Speech speed"><option value="0.8">Slower</option><option value="1">Normal</option><option value="1.2">Faster</option></select>
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-label">Speech language</div><div class="settings-help">Choose the language setting for browser speech synthesis.</div></div>
+          <select id="zedVoiceLanguage" aria-label="Speech language"><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select>
+        </div>
+      </div>
+      <div class="settings-help">Live voice conversations have their own voice configuration and are not changed by these spoken-reply settings.</div>
+      <div id="zedVoiceSettingsStatus" class="settings-saved" role="status" aria-live="polite"></div>
+    `;
+    const prefs = readVoicePreferences();
+    const spoken = content.querySelector("#zedVoiceSpoken");
+    const rate = content.querySelector("#zedVoiceRate");
+    const language = content.querySelector("#zedVoiceLanguage");
+    if (spoken) spoken.checked = prefs.enabled;
+    if (rate) rate.value = String(prefs.rate);
+    if (language) language.value = prefs.language;
+    const save = changes => {
+      const next = { ...readVoicePreferences(), ...changes };
+      try {
+        localStorage.setItem("zed-voice-preferences", JSON.stringify(next));
+        window.zedVoiceSetEnabled?.(next.enabled);
+        const status = content.querySelector("#zedVoiceSettingsStatus");
+        if (status) status.textContent = "Voice preferences saved on this device.";
+      } catch {
+        const status = content.querySelector("#zedVoiceSettingsStatus");
+        if (status) status.textContent = "Voice preferences could not be saved in this browser.";
+      }
+    };
+    spoken?.addEventListener("change", () => save({ enabled: spoken.checked }));
+    rate?.addEventListener("change", () => save({ rate: Number(rate.value) }));
+    language?.addEventListener("change", () => save({ language: language.value }));
+    return;
+  }
+
+  if (page === "files") {
+    content.innerHTML = `
+      <h2 class="settings-section-title">Files &amp; Storage</h2>
+      <p class="settings-section-copy">Review files saved in your private Zed Library. Deleting a library file does not remove copies already downloaded to your device.</p>
+      <div class="settings-group">
+        <div class="settings-row"><div><div class="settings-label">Library usage</div><div class="settings-help" id="zedLibraryUsage">Loading your files…</div></div><button type="button" class="settings-action" id="zedLibraryRefresh">Refresh</button></div>
+        <div id="zedLibraryList" class="settings-memory-list" aria-live="polite"></div>
+      </div>
+      <div id="zedLibraryStatus" class="settings-saved" role="status" aria-live="polite"></div>
+    `;
+    const list = content.querySelector("#zedLibraryList");
+    const usage = content.querySelector("#zedLibraryUsage");
+    const status = content.querySelector("#zedLibraryStatus");
+    const formatBytes = bytes => {
+      const size = Number(bytes) || 0;
+      if (size < 1024) return size + " B";
+      if (size < 1024 * 1024) return (size / 1024).toFixed(1) + " KB";
+      return (size / (1024 * 1024)).toFixed(1) + " MB";
+    };
+    const load = async () => {
+      list?.replaceChildren();
+      if (usage) usage.textContent = "Loading your files…";
+      if (status) status.textContent = "";
+      try {
+        const response = await apiFetch("/api/library");
+        const data = await response.json();
+        if (!response.ok || !data.ok || !Array.isArray(data.files)) throw new Error(data.error || "Your Library could not be loaded.");
+        const total = data.files.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+        if (usage) usage.textContent = data.files.length + " files · " + formatBytes(total) + " total";
+        if (!data.files.length) {
+          const empty = document.createElement("p");
+          empty.className = "settings-help";
+          empty.textContent = "Your Library is empty.";
+          list?.appendChild(empty);
+          return;
+        }
+        for (const file of data.files) {
+          const row = document.createElement("div");
+          row.className = "settings-memory-item";
+          const details = document.createElement("div");
+          details.className = "settings-memory-content";
+          const name = document.createElement("div");
+          name.textContent = String(file.name || "File");
+          const meta = document.createElement("div");
+          meta.className = "settings-help";
+          meta.textContent = formatBytes(file.size) + (file.contentType ? " · " + file.contentType : "");
+          details.append(name, meta);
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "settings-action";
+          remove.textContent = "Delete";
+          remove.setAttribute("aria-label", "Delete " + String(file.name || "file"));
+          remove.addEventListener("click", async () => {
+            if (!window.confirm("Delete this file from your Zed Library?")) return;
+            remove.disabled = true;
+            try {
+              const result = await apiFetch("/api/library/" + encodeURIComponent(file.id), { method: "DELETE" });
+              const body = await result.json();
+              if (!result.ok || !body.ok || !body.deleted) throw new Error(body.error || "File could not be deleted.");
+              if (status) status.textContent = "File deleted from your Library.";
+              await load();
+            } catch (error) {
+              remove.disabled = false;
+              if (status) status.textContent = error.message || "File could not be deleted.";
+            }
+          });
+          row.append(details, remove);
+          list?.appendChild(row);
+        }
+      } catch (error) {
+        if (usage) usage.textContent = "Library status unavailable.";
+        if (status) status.textContent = error.message || "Please try again.";
+      }
+    };
+    content.querySelector("#zedLibraryRefresh")?.addEventListener("click", () => void load());
+    void load();
+    return;
+  }
+
+  if (page === "privacy") {
+    const user = state.firebaseUser;
+    const providers = Array.isArray(user?.providerData)
+      ? user.providerData.map(provider => provider.providerId === "google.com" ? "Google" : provider.providerId === "password" ? "Email and password" : provider.providerId).join(", ")
+      : "Unknown";
+    content.innerHTML = `
+      <h2 class="settings-section-title">Privacy &amp; Security</h2>
+      <p class="settings-section-copy">Review your sign-in details and manage this device's local Zed preferences.</p>
+      <div class="settings-group">
+        <div class="settings-label">Signed-in account</div>
+        <div class="settings-help">${escapeSettingsText(user?.email || "No email address available")}</div>
+        <div class="settings-help" style="margin-top:6px">Sign-in method: ${escapeSettingsText(providers || "Unknown")} · Email ${user?.emailVerified ? "verified" : "not verified"}</div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-label">Local preferences</div>
+        <div class="settings-help">Reset appearance and spoken-reply preferences saved in this browser. This does not delete account data, chats, or Library files.</div>
+        <button type="button" class="settings-action" id="zedResetLocalSettings" style="margin-top:12px">Reset local preferences</button>
+      </div>
+      <div class="settings-group">
+        <div class="settings-label">Sign out</div>
+        <div class="settings-help">Sign out of Zed on this device. This does not delete your account or saved information.</div>
+        <button type="button" class="settings-action" id="zedSettingsSignOut" style="margin-top:12px">Sign out</button>
+      </div>
+      <div id="zedPrivacyStatus" class="settings-saved" role="status" aria-live="polite"></div>
+    `;
+    content.querySelector("#zedResetLocalSettings")?.addEventListener("click", () => {
+      if (!window.confirm("Reset appearance and spoken-reply preferences on this device?")) return;
+      try {
+        localStorage.removeItem("zed-appearance");
+        localStorage.removeItem("zed-theme");
+        localStorage.removeItem("zed-voice-preferences");
+        document.documentElement.dataset.theme = "dark";
+        document.documentElement.dataset.textSize = "medium";
+        document.documentElement.dataset.interfaceDensity = "comfortable";
+        window.zedApplyTheme?.("dark");
+        window.zedVoiceSetEnabled?.(false);
+        const status = content.querySelector("#zedPrivacyStatus");
+        if (status) status.textContent = "Local preferences reset.";
+      } catch (error) {
+        const status = content.querySelector("#zedPrivacyStatus");
+        if (status) status.textContent = "Local preferences could not be reset.";
+      }
+    });
+    content.querySelector("#zedSettingsSignOut")?.addEventListener("click", async () => {
+      if (!window.confirm("Sign out of Zed on this device?")) return;
+      const button = content.querySelector("#zedSettingsSignOut");
+      const status = content.querySelector("#zedPrivacyStatus");
+      if (button) button.disabled = true;
+      try {
+        if (!firebaseAuth || !signOut) throw new Error("Sign out is currently unavailable.");
+        await signOut(firebaseAuth);
+        closeSettings();
+      } catch (error) {
+        if (button) button.disabled = false;
+        if (status) status.textContent = error.message || "Could not sign out. Please try again.";
+      }
+    });
+    return;
+  }
+
+  if (page === "about") {
+    content.innerHTML = `
+      <h2 class="settings-section-title">About Zed</h2>
+      <p class="settings-section-copy">Your AI assistant, with connected tools for research, files, memory and more.</p>
+      <div class="settings-group">
+        <div class="settings-row"><div><div class="settings-label">Application</div><div class="settings-help">Zed</div></div></div>
+        <div class="settings-row"><div><div class="settings-label">Version</div><div class="settings-help">1.1.0</div></div></div>
+        <div class="settings-row"><div><div class="settings-label">Account</div><div class="settings-help">${escapeSettingsText(state.firebaseUser?.email || "Signed in user")}</div></div></div>
+      </div>
+      <div class="settings-help">Zed's available features depend on your account, connected services and current service status.</div>
+    `;
     return;
   }
 
@@ -2494,7 +2701,19 @@ if (SpeechRecognition) {
 }
 const voiceInputBtn = document.getElementById("voiceInputBtn");
 const voiceModeBtn = document.getElementById("voiceModeBtn");
-let voiceModeEnabled = false;
+function readVoicePreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("zed-voice-preferences") || "{}");
+    return {
+      enabled: saved.enabled === true,
+      rate: [0.8, 1, 1.2].includes(Number(saved.rate)) ? Number(saved.rate) : 1,
+      language: ["en-US", "en-GB"].includes(saved.language) ? saved.language : "en-US"
+    };
+  } catch {
+    return { enabled: false, rate: 1, language: "en-US" };
+  }
+}
+let voiceModeEnabled = readVoicePreferences().enabled;
 
 window.zedVoiceSetEnabled = enabled => {
   voiceModeEnabled = Boolean(enabled);
@@ -2508,8 +2727,9 @@ function speakZedResponse(text) {
   if (!voiceModeEnabled || !("speechSynthesis" in window) || !text) return;
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(String(text).slice(0, 5000));
-  utterance.lang = "en-US";
-  utterance.rate = 1;
+  const voicePreferences = readVoicePreferences();
+  utterance.lang = voicePreferences.language;
+  utterance.rate = voicePreferences.rate;
   utterance.onstart = () => window.dispatchEvent(new CustomEvent("zed:voice-speaking", { detail: { speaking: true } }));
   utterance.onend = () => window.dispatchEvent(new CustomEvent("zed:voice-speaking", { detail: { speaking: false } }));
   utterance.onerror = () => window.dispatchEvent(new CustomEvent("zed:voice-speaking", { detail: { speaking: false } }));
@@ -2539,7 +2759,7 @@ recognition && (recognition.onend = () => {
   if (voiceInputBtn) voiceInputBtn.title = "Speak to fill the message box";
 });
 
-voiceModeBtn?.setAttribute("aria-pressed", "false");
+voiceModeBtn?.setAttribute("aria-pressed", String(voiceModeEnabled));
 voiceModeBtn?.addEventListener("click", () => {
   voiceModeEnabled = !voiceModeEnabled;
   voiceModeBtn.setAttribute("aria-pressed", String(voiceModeEnabled));

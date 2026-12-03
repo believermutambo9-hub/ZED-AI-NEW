@@ -295,7 +295,11 @@ export function createGenesisBrainClient({
         mode: payloadOverrides.predictionIntent === true || inlineData
           ? mode
           : mode === "balanced" ? "fast" : mode,
-        verifyIndependently,
+        // Ordinary chat skips the extra challenger-model pass for lower latency.
+        // Predictions and multimodal requests keep independent verification enabled.
+        verifyIndependently: payloadOverrides.predictionIntent === true || inlineData
+          ? verifyIndependently
+          : false,
         context: {
           userId: authenticatedUserId,
           ...(sessionId ? { sessionId: String(sessionId).slice(0, 128) } : {}),

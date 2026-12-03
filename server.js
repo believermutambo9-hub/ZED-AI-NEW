@@ -1253,7 +1253,13 @@ async function askOpenRouter(
 
 function selectGenesisTargetModules(message, options = {}) {
   const text = String(message || "").toLowerCase();
-  const selected = new Set(["security", "intelligence", "memory", "reasoning", "verification"]);
+  const selected = new Set(["security", "intelligence", "reasoning", "verification"]);
+
+  // Zed already supplies its own relevant saved-memory and chat-history context.
+  // Run GENESIS memory retrieval only when the request actually depends on recall or memory changes.
+  if (/\\b(remember|recall|forget|memory|saved|previous|earlier|last time|our last|what did i say|what we discussed)\\b/.test(text)) {
+    selected.add("memory");
+  }
   const add = (...modules) => modules.forEach(module => selected.add(module));
 
   if (

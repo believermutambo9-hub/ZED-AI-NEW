@@ -353,7 +353,9 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
         let data;
         if (detectFootballTeam(query)) data = await footballTeamFeature(query);
         else if (detectFootballLeague(query)) data = await footballLeagueFeature(query);
-        else data = await footballFeature(query);
+        else {
+          throw new Error("Specify a football team or league so Zed can retrieve the correct dataset.");
+        }
         result = { query, evidence: (typeof data === "string" ? data : JSON.stringify(data)).slice(0, 18000) };
         break;
       }

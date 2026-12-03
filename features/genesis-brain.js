@@ -304,12 +304,25 @@ export function createGenesisBrainClient({
       const oracleDetails = data?.oracleDetails && typeof data.oracleDetails === "object"
         ? data.oracleDetails
         : null;
-      const predictionAppendix = payloadOverrides.predictionIntent === true
+      const predictionRequested = payloadOverrides.predictionIntent === true;
+      const predictionAppendix = predictionRequested
         ? formatGenesisPrediction(oracleDetails)
         : "";
+      let finalAnswer = answer;
+
+      if (predictionRequested) {
+        const scenarios = Array.isArray(oracleDetails?.scenarios) ? oracleDetails.scenarios : [];
+        if (scenarios.length > 0) {
+          finalAnswer = `The verified football evidence supports a forecast.${predictionAppendix}`;
+        } else if (oracleDetails) {
+          finalAnswer = `The evidence gate did not pass, so Zed is withholding the match forecast.${predictionAppendix || "\\nZed prediction status: Prediction withheld."}`;
+        } else {
+          finalAnswer = "Zed is withholding the prediction because no structured forecast result was returned.";
+        }
+      }
 
       return {
-        answer: predictionAppendix ? `${answer}${predictionAppendix}` : answer,
+        answer: finalAnswer,
         provider: "zed",
         brainStatus,
         confidence: data.structuredOutput?.confidence ?? oracleDetails?.overallConfidence ?? null,

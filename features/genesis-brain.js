@@ -1,5 +1,60 @@
 const DEFAULT_BRAIN_URL = "http://127.0.0.1:10001";
 
+function formatGenesisPrediction(oracleDetails) {
+  if (!oracleDetails || typeof oracleDetails !== "object" || Array.isArray(oracleDetails)) return "";
+
+  const scenarios = Array.isArray(oracleDetails.scenarios)
+    ? oracleDetails.scenarios.filter(item => item && typeof item === "object").slice(0, 8)
+    : [];
+  const risks = Array.isArray(oracleDetails.risks)
+    ? oracleDetails.risks.filter(value => typeof value === "string" && value.trim()).slice(0, 6)
+    : [];
+  const confidence = Number(oracleDetails.overallConfidence);
+  const matchup = oracleDetails.matchupAnalysis && typeof oracleDetails.matchupAnalysis === "object"
+    ? oracleDetails.matchupAnalysis
+    : null;
+
+  if (scenarios.length === 0) {
+    if (risks.length === 0 && confidence !== 0) return "";
+    return [
+      "",
+      "GENESIS prediction status: Prediction withheld.",
+      ...(matchup?.matchupTitle ? [`Fixture: ${String(matchup.matchupTitle).slice(0, 180)}`] : []),
+      ...(risks.length ? [`Missing evidence or risks: ${risks.join("; ")}`] : []),
+      ...(oracleDetails.recommendedNextStep
+        ? [`Next step: ${String(oracleDetails.recommendedNextStep).slice(0, 300)}`]
+        : [])
+    ].join("\n");
+  }
+
+  const lines = [
+    "",
+    "GENESIS prediction module forecast (model estimates, not guarantees):"
+  ];
+  if (matchup?.matchupTitle) lines.push(`Fixture: ${String(matchup.matchupTitle).slice(0, 180)}`);
+
+  for (const scenario of scenarios) {
+    const outcome = String(scenario.outcome || "Scenario").slice(0, 240);
+    const probability = Number(scenario.probability);
+    const impact = ["low", "medium", "high"].includes(String(scenario.impact || "").toLowerCase())
+      ? ` · impact ${String(scenario.impact).toLowerCase()}`
+      : "";
+    const probabilityLabel = Number.isFinite(probability) && probability >= 0 && probability <= 1
+      ? ` — ${(probability * 100).toFixed(1)}%`
+      : "";
+    lines.push(`- ${outcome}${probabilityLabel}${impact}`);
+  }
+
+  if (Number.isFinite(confidence) && confidence >= 0 && confidence <= 1) {
+    lines.push(`GENESIS forecast confidence: ${(confidence * 100).toFixed(1)}%`);
+  }
+  if (risks.length) lines.push(`Risks / evidence gaps: ${risks.join("; ")}`);
+  if (Array.isArray(matchup?.missingLiveDataWarnings) && matchup.missingLiveDataWarnings.length) {
+    lines.push(`Missing live data: ${matchup.missingLiveDataWarnings.filter(value => typeof value === "string").slice(0, 5).join("; ")}`);
+  }
+  return lines.join("\n");
+}
+
 export function createGenesisBrainClient({
   baseUrl = DEFAULT_BRAIN_URL,
   token,
@@ -237,12 +292,20 @@ export function createGenesisBrainClient({
         throw new Error("Zed received no usable answer. Please try again.");
       }
 
+      const oracleDetails = data?.oracleDetails && typeof data.oracleDetails === "object"
+        ? data.oracleDetails
+        : null;
+      const predictionAppendix = payloadOverrides.predictionIntent === true
+        ? formatGenesisPrediction(oracleDetails)
+        : "";
+
       return {
-        answer,
+        answer: predictionAppendix ? `${answer}${predictionAppendix}` : answer,
         provider: "zed",
         brainStatus,
-        confidence: data.structuredOutput?.confidence ?? null,
-        verification: data.verification.passed
+        confidence: data.structuredOutput?.confidence ?? oracleDetails?.overallConfidence ?? null,
+        verification: data.verification.passed,
+        oracleDetails
       };
     }
   };

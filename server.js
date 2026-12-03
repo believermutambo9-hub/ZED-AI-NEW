@@ -197,9 +197,9 @@ async function runGenesisBrainSelfTest() {
     prompt: [
       "This is an automated Zed runtime readiness check.",
       "Do not use external tools or retrieve web data for this check.",
-      "Reply with the exact phrase ZED GENESIS READY and nothing else."
+      "Reply with the exact phrase ZED IS READY and nothing else."
     ].join(" "),
-    userRequest: "Internal Zed runtime readiness check. Reply exactly: ZED GENESIS READY.",
+    userRequest: "Internal Zed runtime readiness check. Reply exactly: ZED IS READY.",
     userId: "zed-runtime-self-test",
     sessionId: "zed-runtime-self-test",
     mode: "fast",
@@ -213,7 +213,7 @@ async function runGenesisBrainSelfTest() {
   });
 
   const answer = String(result.answer || "").toUpperCase();
-  if (!answer.includes("ZED GENESIS READY")) {
+  if (!answer.includes("ZED IS READY")) {
     throw new Error("Zed's runtime failed its GENESIS dispatch readiness check.");
   }
 

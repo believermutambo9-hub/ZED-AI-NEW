@@ -184,3 +184,83 @@ test("Zed continues dispatch when the optional GENESIS capability snapshot is te
   assert.equal(result.answer, "Verified response.");
   assert.equal(result.verification, true);
 });
+
+
+test("Zed returns GENESIS Oracle forecast scenarios in the final prediction answer", async () => {
+  let dispatchBody;
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async (url, options = {}) => {
+      if (url.endsWith("/api/brain/status")) {
+        return new Response(JSON.stringify({ modules: [], capabilities: [], tools: [], integrations: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      dispatchBody = JSON.parse(options.body);
+      return new Response(JSON.stringify({
+        status: "completed",
+        output: "The requested fixture and evidence were checked.",
+        structuredOutput: { confidence: 0.72 },
+        oracleDetails: {
+          scenarios: [
+            { outcome: "Home win", probability: 0.63, impact: "medium" },
+            { outcome: "Draw", probability: 0.22, impact: "low" }
+          ],
+          risks: ["Away-team lineup not confirmed."],
+          overallConfidence: 0.72,
+          recommendedNextStep: "Check confirmed lineups before kickoff."
+        },
+        verification: { passed: true }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+
+  const result = await client.dispatch({
+    prompt: "Use the GENESIS prediction engine.",
+    userRequest: "Predict the verified fixture.",
+    userId: "firebase-user-123",
+    payload: { predictionIntent: true, footballEvidence: { predictionAvailable: true } }
+  });
+
+  assert.equal(dispatchBody.payload.predictionIntent, true);
+  assert.equal(result.oracleDetails.overallConfidence, 0.72);
+  assert.match(result.answer, /GENESIS prediction module forecast/);
+  assert.match(result.answer, /Home win — 63.0%/);
+  assert.match(result.answer, /GENESIS forecast confidence: 72.0%/);
+  assert.match(result.answer, /Away-team lineup not confirmed/);
+});
+
+test("Zed clearly reports a GENESIS-withheld football prediction", async () => {
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async (url) => {
+      if (url.endsWith("/api/brain/status")) {
+        return new Response(JSON.stringify({ modules: [], capabilities: [], tools: [], integrations: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      return new Response(JSON.stringify({
+        status: "completed",
+        output: "The evidence is incomplete.",
+        oracleDetails: {
+          scenarios: [],
+          risks: ["No verified future fixture was found."],
+          overallConfidence: 0,
+          recommendedNextStep: "Wait for a confirmed fixture."
+        },
+        verification: { passed: true }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+
+  const result = await client.dispatch({
+    prompt: "Check the evidence.",
+    userId: "firebase-user-123",
+    payload: { predictionIntent: true, footballEvidence: { predictionAvailable: false } }
+  });
+
+  assert.match(result.answer, /Prediction withheld/);
+  assert.match(result.answer, /No verified future fixture/);
+});

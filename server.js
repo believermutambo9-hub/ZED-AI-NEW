@@ -298,7 +298,7 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
   const isLoopback = remoteAddress === "127.0.0.1" ||
     remoteAddress === "::1" ||
     remoteAddress === "::ffff:127.0.0.1";
-  const supplied = Buffer.from(String(req.get("authorization") || "").replace(/^Bearer\\s+/i, ""));
+  const supplied = Buffer.from(String(req.get("authorization") || "").replace(/^Bearer\s+/i, ""));
   const expected = Buffer.from(GENESIS_BRAIN_TOKEN);
   if (!isLoopback || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
     return res.status(403).json({ ok: false, error: "Private host-tool access denied." });

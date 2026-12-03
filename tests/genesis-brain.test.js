@@ -226,6 +226,7 @@ test("Zed returns GENESIS Oracle forecast scenarios in the final prediction answ
 
   assert.equal(dispatchBody.payload.predictionIntent, true);
   assert.equal(result.oracleDetails.overallConfidence, 0.72);
+  assert.equal(result.confidence, 0.72);
   assert.match(result.answer, /Zed match forecast/);
   assert.doesNotMatch(result.answer, /cannot predict/i);
   assert.match(result.answer, /Home win — 63.0%/);

@@ -68,6 +68,7 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
   assert.match(captured.body.intent, /GENESIS has its live capability and integration status in the task metadata/);
   assert.equal(captured.body.payload.source, "zed");
   assert.equal(captured.body.role, "operator");
+  assert.equal(captured.body.mode, "fast");
   assert.deepEqual(captured.body.targetModules, ["security", "reasoning", "verification"]);
   assert.equal(captured.body.context.userId, "firebase-user-123");
   assert.equal(captured.body.context.sessionId, "chat-123");
@@ -246,6 +247,7 @@ test("Zed returns GENESIS Oracle forecast scenarios in the final prediction answ
   });
 
   assert.equal(dispatchBody.payload.predictionIntent, true);
+  assert.equal(dispatchBody.mode, "balanced");
   assert.equal(result.oracleDetails.overallConfidence, 0.72);
   assert.equal(result.confidence, 0.72);
   assert.match(result.answer, /Zed match forecast/);

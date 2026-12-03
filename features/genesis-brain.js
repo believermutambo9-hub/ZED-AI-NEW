@@ -113,7 +113,9 @@ export function createGenesisBrainClient({
             JSON.stringify(liveCapabilitySnapshot)
           ].join("\n")
         : "GENESIS capability status could not be refreshed; rely only on capabilities actually available inside the current brain dispatch and do not assume host integrations are connected.";
-      const enrichedPrompt = `${fullPrompt}\n\n${capabilityContext}`.slice(0, 120_000);
+      const boundedCapabilityContext = capabilityContext.slice(0, 18_000);
+      const promptBudget = Math.max(0, 120_000 - boundedCapabilityContext.length - 2);
+      const enrichedPrompt = `${fullPrompt.slice(0, promptBudget)}\n\n${boundedCapabilityContext}`;
 
       const payload = {
         intent: enrichedPrompt.slice(0, 12_000),

@@ -1,11 +1,12 @@
 import express from "express";
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
 import { ZED_CORE_INSTRUCTIONS } from "./features/ai-instructions.js";
 import { getAuth } from "firebase-admin/auth";
+import { getFootballProviderStatus } from "./features/football-providers.js";
 import { getFirebaseAdminApp } from "./config/firebase-admin.js";
 import {
   saveLibraryFile, listLibraryFiles, getLibraryDownload, getLibraryPreview, deleteLibraryFile
@@ -115,7 +116,8 @@ if (process.env.NODE_ENV !== "test" && process.env.ZED_DISABLE_GENESIS_BRAIN !==
       NODE_ENV: "production",
       PORT: String(GENESIS_BRAIN_PORT),
       BRAIN_BIND_HOST: "127.0.0.1",
-      ZED_BRAIN_INTERNAL_TOKEN: GENESIS_BRAIN_TOKEN
+      ZED_BRAIN_INTERNAL_TOKEN: GENESIS_BRAIN_TOKEN,
+      ZED_HOST_URL: `http://127.0.0.1:${PORT}`
     },
     stdio: "inherit",
     windowsHide: true
@@ -288,6 +290,114 @@ app.use(
     limit: "25mb"
   })
 );
+
+// Private loopback-only bridge used by the GENESIS sidecar to call Zed's
+// already-configured read-only services. No provider secrets leave this process.
+app.post("/internal/genesis/tools/:toolName", async (req, res) => {
+  const remoteAddress = String(req.socket.remoteAddress || "");
+  const isLoopback = remoteAddress === "127.0.0.1" ||
+    remoteAddress === "::1" ||
+    remoteAddress === "::ffff:127.0.0.1";
+  const supplied = Buffer.from(String(req.get("authorization") || "").replace(/^Bearer\\s+/i, ""));
+  const expected = Buffer.from(GENESIS_BRAIN_TOKEN);
+  if (!isLoopback || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+    return res.status(403).json({ ok: false, error: "Private host-tool access denied." });
+  }
+
+  const toolName = String(req.params.toolName || "");
+  const args = req.body?.args && typeof req.body.args === "object" && !Array.isArray(req.body.args)
+    ? req.body.args
+    : {};
+  const userId = String(req.body?.userId || "").trim();
+  const query = String(args.query || "").trim().slice(0, 500);
+
+  try {
+    let result;
+    switch (toolName) {
+      case "zed_web_search": {
+        if (!query) return res.status(400).json({ ok: false, error: "A search query is required." });
+        const data = await webSearch(query);
+        result = {
+          query: data?.query || query,
+          ok: data?.ok !== false,
+          results: Array.isArray(data?.results) ? data.results.slice(0, 12).map(item => ({
+            title: String(item?.title || "").slice(0, 300),
+            url: String(item?.url || "").slice(0, 1500),
+            snippet: String(item?.snippet || item?.description || "").slice(0, 1800),
+            publishedAt: String(item?.publishedAt || item?.date || "").slice(0, 80),
+            source: String(item?.source || item?.domain || "").slice(0, 120)
+          })) : [],
+          message: String(data?.message || "").slice(0, 500)
+        };
+        break;
+      }
+      case "zed_news_search": {
+        if (!query) return res.status(400).json({ ok: false, error: "A news query is required." });
+        const data = await webSearch(query + " latest news", { recentRequest: true });
+        result = {
+          query: data?.query || query,
+          ok: data?.ok !== false,
+          results: Array.isArray(data?.results) ? data.results.slice(0, 12).map(item => ({
+            title: String(item?.title || "").slice(0, 300),
+            url: String(item?.url || "").slice(0, 1500),
+            snippet: String(item?.snippet || item?.description || "").slice(0, 1800),
+            publishedAt: String(item?.publishedAt || item?.date || "").slice(0, 80),
+            source: String(item?.source || item?.domain || "").slice(0, 120)
+          })) : [],
+          message: String(data?.message || "").slice(0, 500)
+        };
+        break;
+      }
+      case "zed_football_lookup": {
+        if (!query) return res.status(400).json({ ok: false, error: "A football query is required." });
+        let data;
+        if (detectFootballTeam(query)) data = await footballTeamFeature(query);
+        else if (detectFootballLeague(query)) data = await footballLeagueFeature(query);
+        else data = await footballFeature(query);
+        result = { query, evidence: (typeof data === "string" ? data : JSON.stringify(data)).slice(0, 18000) };
+        break;
+      }
+      case "zed_live_data_lookup": {
+        if (!query) return res.status(400).json({ ok: false, error: "A location or currency query is required." });
+        const data = await getLiveDataForMessage(query);
+        result = {
+          results: Array.isArray(data?.results) ? data.results.slice(0, 10) : [],
+          errors: Array.isArray(data?.errors) ? data.errors.slice(0, 5) : []
+        };
+        break;
+      }
+      case "zed_memory_search": {
+        if (!userId || userId.length > 128 || !query) {
+          return res.status(400).json({ ok: false, error: "A signed-in user and memory query are required." });
+        }
+        const data = await searchMemories(userId, query, { limit: 8, threshold: 0.12 });
+        result = {
+          memories: Array.isArray(data) ? data.slice(0, 8).map(item => ({
+            category: String(item?.category || "general"),
+            content: String(item?.content || "").slice(0, 1800),
+            importance: Number.isFinite(item?.importance) ? item.importance : null,
+            confidence: Number.isFinite(item?.confidence) ? item.confidence : null
+          })) : []
+        };
+        break;
+      }
+      case "zed_provider_status": {
+        result = {
+          football: getFootballProviderStatus(),
+          webSearch: getSearchProviderStatus()
+        };
+        break;
+      }
+      default:
+        return res.status(404).json({ ok: false, error: "Unknown Zed host tool." });
+    }
+    return res.json({ ok: true, result });
+  } catch (error) {
+    console.warn("GENESIS host-tool request failed:", toolName, error?.message || error);
+    return res.status(503).json({ ok: false, error: "The requested Zed service is temporarily unavailable." });
+  }
+});
+
 
 // Only explicitly approved browser assets are public. Server modules, tests,
 // configuration, storage code and package metadata must never be web-accessible.

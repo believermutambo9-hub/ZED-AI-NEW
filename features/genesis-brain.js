@@ -20,7 +20,7 @@ export function createGenesisBrainClient({
     }
 
     try {
-      const response = await fetchImpl(`${baseUrl.replace(/\\/$/, "")}/api/brain/status`, {
+      const response = await fetchImpl(`${baseUrl.replace(/\/$/, "")}/api/brain/status`, {
         method: "GET",
         headers: { Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(5_000)
@@ -111,9 +111,9 @@ export function createGenesisBrainClient({
             "Use only capabilities marked available=true; respect each boundary and requiredPermissions.",
             "A capability marked unavailable or requiring an external tool/permission is not currently executable by Zed unless the required integration or authorization is explicitly supplied.",
             JSON.stringify(liveCapabilitySnapshot)
-          ].join("\\n")
+          ].join("\n")
         : "GENESIS capability status could not be refreshed; rely only on capabilities actually available inside the current brain dispatch and do not assume host integrations are connected.";
-      const enrichedPrompt = `${fullPrompt}\\n\\n${capabilityContext}`.slice(0, 120_000);
+      const enrichedPrompt = `${fullPrompt}\n\n${capabilityContext}`.slice(0, 120_000);
 
       const payload = {
         intent: enrichedPrompt.slice(0, 12_000),
@@ -121,8 +121,8 @@ export function createGenesisBrainClient({
           source: "zed",
           userRequest: String(userRequest || "").slice(0, 16_000),
           zedFullPrompt: enrichedPrompt,
-          genesisCapabilityContext: liveCapabilitySnapshot,
-          ...payloadOverrides
+          ...payloadOverrides,
+          genesisCapabilityContext: liveCapabilitySnapshot
         },
         role: "operator",
         mode,

@@ -3431,9 +3431,9 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
         userPreferences.useMemory
           ? "Relevant saved user memories may be used when supplied in context."
           : "Do not use saved long-term memories to personalise this response."
-      ].join("\\n");
+      ].join("\n");
 
-      const finalPrompt = `${personalisationInstructions}\\n\\n${prompt}`;
+      const finalPrompt = `${personalisationInstructions}\n\n${prompt}`;
 
       // ------------------------------------------------------
       // AI

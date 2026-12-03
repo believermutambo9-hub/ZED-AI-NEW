@@ -325,7 +325,7 @@ export function createGenesisBrainClient({
         answer: finalAnswer,
         provider: "zed",
         brainStatus,
-        confidence: data.structuredOutput?.confidence ?? oracleDetails?.overallConfidence ?? null,
+        confidence: predictionRequested ? (oracleDetails?.overallConfidence ?? null) : (data.structuredOutput?.confidence ?? null),
         verification: data.verification.passed,
         oracleDetails
       };

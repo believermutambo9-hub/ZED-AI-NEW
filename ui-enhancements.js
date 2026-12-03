@@ -15,7 +15,7 @@
     const safeTheme = theme === "light" ? "light" : "dark";
     root.dataset.theme = safeTheme;
     if (persist) {
-      try { localStorage.setItem("zed-theme", safeTheme); } catch {}
+      try {\n        localStorage.setItem("zed-theme", safeTheme);\n        const preferences = JSON.parse(localStorage.getItem("zed-appearance") || "{}");\n        localStorage.setItem("zed-appearance", JSON.stringify({ ...preferences, theme: safeTheme }));\n      } catch {}
     }
     if (themeButton) {
       const nextTheme = safeTheme === "dark" ? "light" : "dark";

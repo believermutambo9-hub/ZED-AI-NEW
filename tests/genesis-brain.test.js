@@ -68,6 +68,7 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
   assert.match(captured.body.intent, /GENESIS has its live capability and integration status in the task metadata/);
   assert.equal(captured.body.payload.source, "zed");
   assert.equal(captured.body.role, "operator");
+  assert.equal(captured.body.mode, "fast");
   assert.deepEqual(captured.body.targetModules, ["security", "reasoning", "verification"]);
   assert.equal(captured.body.context.userId, "firebase-user-123");
   assert.equal(captured.body.context.sessionId, "chat-123");
@@ -246,6 +247,7 @@ test("Zed returns GENESIS Oracle forecast scenarios in the final prediction answ
   });
 
   assert.equal(dispatchBody.payload.predictionIntent, true);
+  assert.equal(dispatchBody.mode, "balanced");
   assert.equal(result.oracleDetails.overallConfidence, 0.72);
   assert.equal(result.confidence, 0.72);
   assert.match(result.answer, /Zed match forecast/);
@@ -295,4 +297,34 @@ test("Zed clearly reports a withheld Zed football prediction", async () => {
   assert.match(result.answer, /Prediction withheld/);
   assert.doesNotMatch(result.answer, /Arsenal are likely to win 2-0/i);
   assert.match(result.answer, /No verified future fixture/);
+});
+
+test("Zed keeps balanced GENESIS thinking for multimodal requests", async () => {
+  let dispatchBody;
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async (url, options = {}) => {
+      if (url.endsWith("/api/brain/status")) {
+        return new Response(JSON.stringify({ modules: [], capabilities: [], tools: [], integrations: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      dispatchBody = JSON.parse(options.body);
+      return new Response(JSON.stringify({
+        status: "completed",
+        output: "Attachment received.",
+        verification: { passed: true }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+
+  await client.dispatch({
+    prompt: "Inspect this attachment.",
+    userId: "firebase-user-123",
+    inlineData: { data: "aGVsbG8=", mimeType: "text/plain" }
+  });
+
+  assert.equal(dispatchBody.mode, "balanced");
+  assert.equal(dispatchBody.attachments.length, 1);
 });

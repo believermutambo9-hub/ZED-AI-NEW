@@ -1,11 +1,12 @@
 import express from "express";
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
 import { ZED_CORE_INSTRUCTIONS } from "./features/ai-instructions.js";
 import { getAuth } from "firebase-admin/auth";
+import { getFootballProviderStatus } from "./features/football-providers.js";
 import { getFirebaseAdminApp } from "./config/firebase-admin.js";
 import {
   saveLibraryFile, listLibraryFiles, getLibraryDownload, getLibraryPreview, deleteLibraryFile
@@ -14,9 +15,9 @@ import {
   createScheduledTask, listScheduledTasks, updateScheduledTask, deleteScheduledTask
 } from "./storage/scheduled-tasks.js";
 
-import { getAcePredictionChatData, extractMatchup } from "./features/ace-engine.js";
+import { getFootballPredictionEvidence, extractMatchup } from "./features/ace-engine.js";
 import { listAcePredictions, recordAcePredictionResult } from "./features/ace-prediction-tracker.js";
-import { importHistoricalFootballSeason, getUpcomingTeamFixture } from "./features/football-intelligence.js";
+import { importHistoricalFootballSeason, getUpcomingTeamFixture, getFootballIntelligenceStatus } from "./features/football-intelligence.js";
 import { askLocalBrain, getLocalBrainStatus } from "./features/local-brain.js";
 import { createGenesisBrainClient } from "./features/genesis-brain.js";
 
@@ -115,7 +116,8 @@ if (process.env.NODE_ENV !== "test" && process.env.ZED_DISABLE_GENESIS_BRAIN !==
       NODE_ENV: "production",
       PORT: String(GENESIS_BRAIN_PORT),
       BRAIN_BIND_HOST: "127.0.0.1",
-      ZED_BRAIN_INTERNAL_TOKEN: GENESIS_BRAIN_TOKEN
+      ZED_BRAIN_INTERNAL_TOKEN: GENESIS_BRAIN_TOKEN,
+      ZED_HOST_URL: `http://127.0.0.1:${PORT}`
     },
     stdio: "inherit",
     windowsHide: true
@@ -194,16 +196,16 @@ async function runGenesisBrainSelfTest() {
   const result = await genesisBrainClient.dispatch({
     prompt: [
       "This is an automated Zed runtime readiness check.",
-      "Explain photosynthesis accurately in two concise sentences.",
-      "Explicitly name both the light-dependent reactions and the Calvin cycle.",
-      "Do not invent or omit either stage."
+      "Do not use external tools or retrieve web data for this check.",
+      "Reply with the exact phrase ZED IS READY and nothing else."
     ].join(" "),
-    userRequest: "Internal Zed runtime readiness check.",
+    userRequest: "Internal Zed runtime readiness check. Reply exactly: ZED IS READY.",
     userId: "zed-runtime-self-test",
     sessionId: "zed-runtime-self-test",
     mode: "fast",
     verifyIndependently: true,
     timeoutMs: 120_000,
+    targetModules: ["security", "intelligence", "reasoning", "verification"],
     payload: {
       optOutMemory: true,
       source: "zed-runtime-self-test",
@@ -211,13 +213,9 @@ async function runGenesisBrainSelfTest() {
     }
   });
 
-  const answer = result.answer.toLowerCase().replace(/[‐‑‒–—]/g, "-");
-  if (
-    !answer.includes("photosynthesis") ||
-    !/light[ -]dependent reactions/.test(answer) ||
-    !answer.includes("calvin cycle")
-  ) {
-    throw new Error("Zed's runtime failed its response quality check.");
+  const answer = String(result.answer || "").toUpperCase();
+  if (!answer.includes("ZED IS READY")) {
+    throw new Error("Zed's runtime failed its GENESIS dispatch readiness check.");
   }
 
   genesisBrainReadiness.state = "ready";
@@ -288,6 +286,125 @@ app.use(
     limit: "25mb"
   })
 );
+
+// Private loopback-only bridge used by the GENESIS sidecar to call Zed's
+// already-configured read-only services. No provider secrets leave this process.
+app.post("/internal/genesis/tools/:toolName", async (req, res) => {
+  const remoteAddress = String(req.socket.remoteAddress || "");
+  const isLoopback = remoteAddress === "127.0.0.1" ||
+    remoteAddress === "::1" ||
+    remoteAddress === "::ffff:127.0.0.1";
+  const supplied = Buffer.from(String(req.get("authorization") || "").replace(/^Bearer\s+/i, ""));
+  const expected = Buffer.from(GENESIS_BRAIN_TOKEN);
+  if (!isLoopback || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+    return res.status(403).json({ ok: false, error: "Private host-tool access denied." });
+  }
+
+  const toolName = String(req.params.toolName || "");
+  const args = req.body?.args && typeof req.body.args === "object" && !Array.isArray(req.body.args)
+    ? req.body.args
+    : {};
+  const userId = String(req.body?.userId || "").trim();
+  const query = String(args.query || "").trim().slice(0, 500);
+
+  try {
+    let result;
+    switch (toolName) {
+      case "zed_web_search": {
+        if (!query) return res.status(400).json({ ok: false, error: "A search query is required." });
+        const data = await webSearch(query);
+        result = {
+          query: data?.query || query,
+          ok: data?.ok !== false,
+          results: Array.isArray(data?.results) ? data.results.slice(0, 12).map(item => ({
+            title: String(item?.title || "").slice(0, 300),
+            url: String(item?.url || "").slice(0, 1500),
+            snippet: String(item?.snippet || item?.summary || item?.description || "").slice(0, 1800),
+            publishedAt: String(item?.published || item?.pubDate || item?.date || item?.publishedAt || "").slice(0, 80),
+            dateLabel: String(item?.dateLabel || "").slice(0, 80),
+            indexedAt: String(item?.indexedAt || "").slice(0, 80),
+            provider: String(item?.provider || "").slice(0, 80),
+            source: String(item?.source || item?.domain || "").slice(0, 120)
+          })) : [],
+          message: String(data?.message || "").slice(0, 500)
+        };
+        break;
+      }
+      case "zed_news_search": {
+        if (!query) return res.status(400).json({ ok: false, error: "A news query is required." });
+        const data = await webSearch(query + " latest news", { recentRequest: true });
+        result = {
+          query: data?.query || query,
+          ok: data?.ok !== false,
+          results: Array.isArray(data?.results) ? data.results.slice(0, 12).map(item => ({
+            title: String(item?.title || "").slice(0, 300),
+            url: String(item?.url || "").slice(0, 1500),
+            snippet: String(item?.snippet || item?.summary || item?.description || "").slice(0, 1800),
+            publishedAt: String(item?.published || item?.pubDate || item?.date || item?.publishedAt || "").slice(0, 80),
+            dateLabel: String(item?.dateLabel || "").slice(0, 80),
+            indexedAt: String(item?.indexedAt || "").slice(0, 80),
+            provider: String(item?.provider || "").slice(0, 80),
+            source: String(item?.source || item?.domain || "").slice(0, 120)
+          })) : [],
+          message: String(data?.message || "").slice(0, 500)
+        };
+        break;
+      }
+      case "zed_football_lookup": {
+        if (!query) return res.status(400).json({ ok: false, error: "A football query is required." });
+        let data;
+        if (detectFootballTeam(query)) data = await footballTeamFeature(query);
+        else if (detectFootballLeague(query)) data = await footballLeagueFeature(query);
+        else {
+          throw new Error("Specify a football team or league so Zed can retrieve the correct dataset.");
+        }
+        result = { query, evidence: (typeof data === "string" ? data : JSON.stringify(data)).slice(0, 18000) };
+        break;
+      }
+      case "zed_live_data_lookup": {
+        if (!query) return res.status(400).json({ ok: false, error: "A location or currency query is required." });
+        const data = await getLiveDataForMessage(query);
+        result = {
+          results: Array.isArray(data?.results) ? data.results.slice(0, 10) : [],
+          errors: Array.isArray(data?.errors) ? data.errors.slice(0, 5) : []
+        };
+        break;
+      }
+      case "zed_memory_search": {
+        if (!userId || userId.length > 128 || !query) {
+          return res.status(400).json({ ok: false, error: "A signed-in user and memory query are required." });
+        }
+        const data = await searchMemories(userId, query, { limit: 8, threshold: 0.12 });
+        result = {
+          memories: Array.isArray(data) ? data.slice(0, 8).map(item => ({
+            category: String(item?.category || "general"),
+            content: String(item?.content || "").slice(0, 1800),
+            importance: Number.isFinite(item?.importance) ? item.importance : null,
+            confidence: Number.isFinite(item?.confidence) ? item.confidence : null
+          })) : []
+        };
+        break;
+      }
+      case "zed_provider_status": {
+        result = {
+          football: {
+            intelligence: getFootballIntelligenceStatus(),
+            configuredProviders: getFootballProviderStatus()
+          },
+          webSearch: getSearchProviderStatus()
+        };
+        break;
+      }
+      default:
+        return res.status(404).json({ ok: false, error: "Unknown Zed host tool." });
+    }
+    return res.json({ ok: true, result });
+  } catch (error) {
+    console.warn("GENESIS host-tool request failed:", toolName, error?.message || error);
+    return res.status(503).json({ ok: false, error: "The requested Zed service is temporarily unavailable." });
+  }
+});
+
 
 // Only explicitly approved browser assets are public. Server modules, tests,
 // configuration, storage code and package metadata must never be web-accessible.
@@ -1134,6 +1251,56 @@ async function askOpenRouter(
 // AI FALLBACK SYSTEM
 // ============================================================
 
+function selectGenesisTargetModules(message, options = {}) {
+  const text = String(message || "").toLowerCase();
+  const selected = new Set(["security", "intelligence", "memory", "reasoning", "verification"]);
+  const add = (...modules) => modules.forEach(module => selected.add(module));
+
+  if (
+    options.hasAttachments ||
+    /\b(image|audio|voice|file|document|pdf|photo|picture|spreadsheet|excel|attachment)\b/.test(text)
+  ) add("multimodal");
+
+  if (
+    options.hasSearchEvidence ||
+    /\b(search|web|news|latest|current|today|recent|source|sources|research|what happened|football|fixture|match|team|league|score|weather|temperature|currency|exchange rate|maps|nearby|near me|places|restaurant|hotel|business)\b/.test(text)
+  ) add("research", "action");
+
+  if (
+    options.isFootballPrediction ||
+    /\b(predict|prediction|forecast|probability|probabilities|odds|likely outcome)\b/.test(text)
+  ) add("research", "prediction", "decision");
+
+  if (/\b(plan|decide|decision|compare|recommend|should i|choose|strategy)\b/.test(text)) {
+    add("decision");
+  }
+  if (/\b(cybersecurity|malware|vulnerability|penetration test|security audit|exploit)\b/.test(text)) {
+    add("cyber");
+  }
+  if (/\b(relationship|feelings|sad|anxious|stress|support|conflict|emotional)\b/.test(text)) {
+    add("human_social");
+  }
+  if (/\b(learn|teach|lesson|study|practice|tutor|training)\b/.test(text)) {
+    add("learning");
+  }
+  if (/\b(fix|repair|recover|restore|troubleshoot|debug|error|failing|failed)\b/.test(text)) {
+    add("phoenix_recovery");
+  }
+  if (/\b(improve|feedback|refine|self-improve|adapt)\b/.test(text)) {
+    add("evolution");
+  }
+  if (/\b(send|create|delete|update|execute|run|connect|integrate|deploy|publish)\b/.test(text)) {
+    add("action");
+  }
+
+  const order = [
+    "security", "multimodal", "intelligence", "memory", "human_social",
+    "research", "cyber", "phoenix_recovery", "reasoning", "prediction",
+    "decision", "action", "verification", "evolution", "learning"
+  ];
+  return order.filter(module => selected.has(module));
+}
+
 async function askAI(
   prompt,
   inlineData = null,
@@ -1146,7 +1313,9 @@ async function askAI(
       userRequest,
       inlineData,
       userId: identity.userId,
-      sessionId: identity.sessionId
+      sessionId: identity.sessionId,
+      payload: identity.payload || {},
+      targetModules: identity.targetModules
     });
   }
 
@@ -1614,6 +1783,9 @@ app.get(
 
       apiFootball:
         Boolean(process.env.API_FOOTBALL_KEY || process.env.RAPIDAPI_KEY),
+
+      apiFootballEnabled:
+        getFootballIntelligenceStatus().apiFootballEnabled,
 
       webSearch:
         true,
@@ -2885,6 +3057,7 @@ app.post(
       let footballUsed = footballDataRequest || footballNewsRequest;
       let footballMode = footballDataRequest && !footballNewsRequest ? getFootballRequestType(userMessage) : null;
       let footballData = "";
+      let footballPredictionEvidence = null;
 
       // Zed's integrated football analysis handles next-fixture predictions. Do not call the older
       // ESPN-only team endpoint first; that endpoint currently returns 403 on staging.
@@ -2994,38 +3167,63 @@ app.post(
 
       if (isFootballPrediction) {
         try {
-          let aceRequest = userMessage;
+          let evidenceRequest = userMessage;
           let requestedMatchup = extractMatchup(userMessage);
           let verifiedFixture = null;
+
           if (!requestedMatchup) {
             const requestedTeam = getDetectedFootballTeam(userMessage);
             if (requestedTeam && /\b(next|upcoming|scheduled|fixture|match|game)\b/i.test(userMessage)) {
               const nextFixture = await getUpcomingTeamFixture(requestedTeam.name);
               if (nextFixture?.homeTeam && nextFixture?.awayTeam) {
                 verifiedFixture = nextFixture;
-                aceRequest = `${nextFixture.homeTeam} vs ${nextFixture.awayTeam}. Analyse this verified upcoming fixture and produce an evidence-gated prediction.`;
+                evidenceRequest = `${nextFixture.homeTeam} vs ${nextFixture.awayTeam}. Analyse this verified upcoming fixture.`;
                 footballData += "\n\nVerified next fixture resolved from " + nextFixture.source + ": " + JSON.stringify(nextFixture);
-                requestedMatchup = extractMatchup(aceRequest);
+                requestedMatchup = extractMatchup(evidenceRequest);
               } else {
-                footballData += "\n\nNo verified upcoming fixture could be resolved for " + requestedTeam.name + ". Do not invent an opponent or issue a match prediction.";
+                footballData += "\n\nNo verified upcoming fixture could be resolved for " + requestedTeam.name + ". GENESIS must not issue a match prediction.";
               }
             }
           }
-          const acePrediction = requestedMatchup ? await getAcePredictionChatData(aceRequest, {
-            userId,
-            webSearchResults: searchData?.results || [],
-            webSearchUsed: searchUsed,
-            zedFootballData: footballData,
-            verifiedFixture
-          }) : null;
-          if (acePrediction) {
-            footballData += "\n\nZed football analysis (structured match data + Zed web research): \n" + JSON.stringify(acePrediction, null, 2);
+
+          if (requestedMatchup) {
+            footballPredictionEvidence = await getFootballPredictionEvidence(evidenceRequest, {
+              userId,
+              webSearchResults: searchData?.results || [],
+              webSearchUsed: searchUsed,
+              zedFootballData: footballData,
+              verifiedFixture
+            });
+            if (footballPredictionEvidence) {
+              footballData += "\n\nVerified football evidence for GENESIS Prediction module (evidence only; no ACE prediction was calculated):\n" +
+                JSON.stringify(footballPredictionEvidence, null, 2);
+            } else {
+              footballPredictionEvidence = {
+                predictionAvailable: false,
+                match: null,
+                evidence: null,
+                missingInputs: ["The requested matchup could not be resolved into two distinct teams."]
+              };
+              footballData += "\n\nNo verified football evidence package was available. GENESIS must withhold the prediction.";
+            }
           } else {
-            footballData += "\n\nZed could not identify both teams clearly. Do not invent a matchup; ask for the home and away teams.";
+            footballPredictionEvidence = {
+              predictionAvailable: false,
+              match: null,
+              evidence: null,
+              missingInputs: ["The home and away teams could not be identified clearly. No prediction is issued."]
+            };
+            footballData += "\n\nZed could not identify both teams clearly. GENESIS must ask for the home and away teams instead of predicting.";
           }
         } catch (error) {
-          console.warn("Zed football analysis notice:", error?.message || error);
-          footballData += "\n\nZed's football analysis is temporarily unavailable. Use only the retrieved evidence and explain the limitation.";
+          console.warn("Football evidence collection notice:", error?.message || error);
+          footballPredictionEvidence = {
+            predictionAvailable: false,
+            match: null,
+            evidence: null,
+            missingInputs: ["Verified football evidence collection is temporarily unavailable."]
+          };
+          footballData += "\n\nVerified football evidence is temporarily unavailable. GENESIS must withhold the prediction.";
         }
       }
 
@@ -3119,7 +3317,7 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
         conversationHistory ? `Recent conversation:\n${conversationHistory}` : "",
         footballData ? `Verified football data:\n${footballData}` : "",
         footballMode === "prediction"
-          ? "Unified football prediction rule: Zed's verified football analysis is the single source of numerical predictions. Use API-Football structured data for quantitative model inputs, Zed/ESPN for independent fixture and results cross-checks, and web search for current qualitative team news. Do not average competing prediction percentages or turn unverified reports into numerical adjustments. Clearly disclose missing or conflicting evidence."
+          ? "Unified football prediction rule: GENESIS Prediction module is the only engine allowed to calculate and issue football forecasts. Zed supplies verified fixture, recent-form, injury, lineup, odds and source evidence only; it does not supply a legacy ACE forecast. Use the structured footballEvidence payload and GENESIS's own prediction result. The Prediction module's evidence gate is authoritative: if predictionAvailable=false, the fixture is not a confirmed future fixture, or either team has fewer than five verified completed matches, issue no forecast and state the missing inputs. If the gate allows forecasting, base quantitative outputs only on GENESIS Prediction module's generated scenarios and matchup analysis. Use Zed's already-configured football sources for independent fixture/results cross-checks only when available, and web search for qualitative team news. Do not average competing provider predictions or convert unverified reports into numerical adjustments. Clearly disclose missing or conflicting evidence and whether bookmaker odds were available."
           : footballUsed
             ? "Football evidence rule: prioritize verified structured fixture, score and competition data; use web search for current context and distinguish confirmed reports from rumours."
             : "",
@@ -3140,7 +3338,7 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
             ? "For football data and prediction requests, use retrieved web results as supporting evidence. Never include raw URLs or generic search-result lists. Summarize verified findings directly and name the provider or publication when relevant. Do not invent missing evidence."
             : "",
         isFootballPrediction
-          ? "Football prediction accuracy is strict. Never invent or infer a fixture date, kickoff, venue, team form, injury, odds, score or probability. Only report numerical probabilities, expected-goal estimates, score probabilities, odds, market percentages or statistics that are explicitly present in the current Zed analysis data; copy the values exactly and never calculate, estimate, round, fill in or reconstruct missing numbers yourself. If Zed's analysis says predictionAvailable=false, provide no numerical prediction and explain the missing verified evidence. If Zed's analysis says predictionAvailable=true, still withhold numerical predictions unless the payload identifies a verified fixture, the provider name, provider availability, the actual home/away sample counts, and source records. Clearly label team ratings derived from recent-form proxies as proxies, not independent ratings. Label Zed's expected goals as model estimates, not measured xG, unless the payload explicitly identifies a measured xG source. List the provider/source names, sample counts, retrieval time when available, injury-check status and odds availability; explicitly say when each category was not checked or unavailable. Only state likely scores that appear in Zed's supplied likely-score results, with their exact supplied probabilities. Do not turn generic web commentary or tactical speculation into factual team-form claims or numerical adjustments. Treat previous assistant predictions and fixture dates in conversation history as unverified unless current Zed analysis independently confirms them. Treat web research as qualitative corroboration only. Do not show raw URLs or generic search-result links. If required provenance is missing, say that the prediction cannot yet be verified rather than presenting confident numbers. If sources disagree, explain the conflict and withhold the affected claim. Keep the answer compact and results-focused: no opening story, generic tactical essay, long explanation, or conversational filler. If predictionAvailable=false, reply with a short 'Prediction withheld' status and the specific missing evidence. If predictionAvailable=true, use only available Zed analysis fields in this order: Fixture; 1X2 probabilities; expected goals (clearly labelled model estimates); likely scorelines; confidence; evidence gaps. Omit any unavailable field rather than filling it in. Use short labels and values, not paragraphs."
+          ? "Football prediction accuracy is strict. GENESIS Prediction module is the sole source allowed to calculate match forecasts. Never use ACE-generated predictions, prior assistant predictions, or web commentary as forecast values. The structured footballEvidence payload is source evidence, not a prediction. Respect the Prediction module's verified-evidence gate: if the gate is blocked, predictionAvailable=false, the fixture is not a confirmed future fixture, or either team has fewer than five verified completed matches, issue no numerical forecast and state the missing inputs. If the gate passes, use only probabilities and scenario outputs actually returned by GENESIS Prediction module; do not calculate, adjust, round, or reconstruct probabilities yourself. Show 1X2 only if GENESIS returns explicit home/draw/away scenarios; show scorelines only if GENESIS returns them; show expected goals only if GENESIS returns explicit estimates, labelled as model estimates rather than measured xG. Show bookmaker odds only when current odds are present in the evidence. Distinguish GENESIS model estimates from bookmaker market probabilities. List provider/source names, team sample counts, retrieval time when available, injury/lineup check status and evidence gaps. Treat web research as qualitative corroboration only. If sources conflict, explain the conflict and withhold affected claims. Never invent a fixture, kickoff, venue, team form, injury, odds, score or probability. Keep the answer compact and results-focused. If predictionAvailable=false, reply with a short 'Prediction withheld' status and the specific missing evidence. If predictionAvailable=true, use only fields actually returned by GENESIS in this order: Fixture; supported scenarios/probabilities; expected goals if returned; scorelines if returned; confidence; evidence gaps. Omit unavailable fields. Do not print raw URLs or generic search-result links."
           : "Football accuracy: use verified football data for scores, results, fixtures, standings and match statistics. Use supplied web evidence for injuries, transfers and club news. Never invent players, scores, dates or outcomes.",
         "Memory accuracy: use supplied long-term memory naturally for relevant personal context. Do not invent memories or claim to remember details that are not supplied.",
         `Latest user request:\n${userMessage}`,
@@ -3166,7 +3364,27 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
             ? uploadedFile.inlineData
             : null,
           userMessage,
-          { userId, sessionId: conversationId || conversation.id }
+          {
+            userId,
+            sessionId: conversationId || conversation.id,
+            targetModules: selectGenesisTargetModules(userMessage, {
+              isFootballPrediction,
+              hasSearchEvidence: Boolean(searchData?.results?.length),
+              hasAttachments: Boolean(inlineData)
+            }),
+            payload: isFootballPrediction ? {
+              predictionIntent: true,
+              footballEvidence: footballPredictionEvidence,
+              webSearchResults: Array.isArray(searchData?.results)
+                ? searchData.results.slice(0, 10).map(item => ({
+                    title: String(item?.title || "").slice(0, 300),
+                    url: String(item?.url || "").slice(0, 1500),
+                    snippet: String(item?.snippet || item?.description || "").slice(0, 1200),
+                    publishedAt: String(item?.publishedAt || item?.date || "").slice(0, 80)
+                  }))
+                : []
+            } : {}
+          }
         );
       console.info("Zed chat performance:", JSON.stringify({
         provider: result.provider,

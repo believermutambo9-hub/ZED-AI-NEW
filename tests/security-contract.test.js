@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { zipSync } from "fflate";
 import * as XLSX from "xlsx";
 
-const [server, history, memory, app, pkg, html, fileAnalysis, webSearchModule, uiEnhancements, css] = await Promise.all([
+const [server, history, memory, app, pkg, html, fileAnalysis, webSearchModule, uiEnhancements, css, genesisPrediction] = await Promise.all([
   readFile(new URL("../server.js", import.meta.url), "utf8"),
   readFile(new URL("../storage/chat-history.js", import.meta.url), "utf8"),
   readFile(new URL("../features/memory.js", import.meta.url), "utf8"),
@@ -14,7 +14,8 @@ const [server, history, memory, app, pkg, html, fileAnalysis, webSearchModule, u
   readFile(new URL("../features/file-analysis.js", import.meta.url), "utf8"),
   readFile(new URL("../web-search.js", import.meta.url), "utf8"),
   readFile(new URL("../ui-enhancements.js", import.meta.url), "utf8"),
-  readFile(new URL("../styles.css", import.meta.url), "utf8")
+  readFile(new URL("../styles.css", import.meta.url), "utf8"),
+  readFile(new URL("../brain/src/brain/modules/prediction.ts", import.meta.url), "utf8")
 ]);
 const aiInstructions = await readFile(new URL("../features/ai-instructions.js", import.meta.url), "utf8");
 
@@ -686,13 +687,16 @@ test("chat API suppresses football source links and validates generic web-source
   assert.match(route, /\.slice\(0, 12\)/);
 });
 
-test("Zed's football predictions require verified numeric provenance and disclose data limitations", () => {
-  assert.match(server, /Only report numerical probabilities.*current Zed analysis data/s);
-  assert.match(server, /never calculate, estimate, round, fill in or reconstruct missing numbers/i);
-  assert.match(server, /actual home\/away sample counts/);
-  assert.match(server, /recent-form proxies as proxies/);
-  assert.match(server, /Label Zed's expected goals as model estimates/);
-  assert.match(server, /If required provenance is missing, say that the prediction cannot yet be verified/);
+test("GENESIS football predictions require verified numeric provenance and disclose data limitations", () => {
+  assert.match(server, /getFootballPredictionEvidence/);
+  assert.match(server, /predictionIntent: true/);
+  assert.match(server, /footballEvidence: footballPredictionEvidence/);
+  assert.doesNotMatch(server, /getAcePredictionChatData/);
+  assert.match(genesisPrediction, /evaluateFootballPredictionEvidence/);
+  assert.match(genesisPrediction, /homeSamples >= 5 && awaySamples >= 5/);
+  assert.match(genesisPrediction, /Never invent injuries, lineups, bookmaker odds, team statistics, kickoff times, or market prices/);
+  assert.match(genesisPrediction, /No football prediction issued/);
+  assert.match(genesisPrediction, /const llmOptions: RawMatchupOptionInput\[\] = footballPredictionIntent/);
 });
 
 test("chat UI renders web sources as safe clickable links", () => {
@@ -897,10 +901,14 @@ test("news search resolves aggregator redirects before enforcing article-level p
   assert.ok(webSearchModule.includes("allResults = allResults.filter(result => isDirectArticleUrl(result.url))"));
 });
 
-test("ACE is only given a verified matchup and never guesses a single-team opponent", () => {
-  assert.match(server, /const acePrediction = requestedMatchup \? await getAcePredictionChatData/);
+test("GENESIS owns football predictions and receives evidence rather than ACE predictions", () => {
+  assert.match(server, /getFootballPredictionEvidence/);
+  assert.match(server, /evidence only; no ACE prediction was calculated/);
+  assert.match(server, /predictionIntent: true/);
+  assert.match(server, /footballEvidence: footballPredictionEvidence/);
+  assert.doesNotMatch(server, /getAcePredictionChatData/);
   assert.match(server, /No verified upcoming fixture could be resolved/);
-  assert.match(server, /Do not invent an opponent or issue a match prediction/);
+  assert.match(server, /GENESIS must not issue a match prediction/);
 });
 
 
@@ -963,4 +971,25 @@ test("chat message pane supports touch scrolling on mobile browsers", () => {
   assert.match(rule, /min-height:\s*0/);
   assert.match(rule, /-webkit-overflow-scrolling:\s*touch/);
   assert.match(rule, /overscroll-behavior-y:\s*contain/);
+});
+
+
+test("GENESIS web and news tools preserve source, date and provider provenance", () => {
+  assert.match(server, /publishedAt: String\(item\?\.published \|\| item\?\.pubDate \|\| item\?\.date \|\| item\?\.publishedAt \|\| ""\)/);
+  assert.match(server, /dateLabel: String\(item\?\.dateLabel \|\| ""\)/);
+  assert.match(server, /indexedAt: String\(item\?\.indexedAt \|\| ""\)/);
+  assert.match(server, /provider: String\(item\?\.provider \|\| ""\)/);
+  assert.match(server, /item\?\.snippet \|\| item\?\.summary \|\| item\?\.description/);
+});
+
+
+test("GENESIS provider status includes API-Football readiness and configured alternatives", () => {
+  assert.match(server, /intelligence: getFootballIntelligenceStatus\(\)/);
+  assert.match(server, /configuredProviders: getFootballProviderStatus\(\)/);
+  assert.match(server, /webSearch: getSearchProviderStatus\(\)/);
+});
+
+
+test("Health reports API-Football enabled state without exposing credentials", () => {
+  assert.match(server, /apiFootballEnabled:\s*getFootballIntelligenceStatus\(\)\.apiFootballEnabled/);
 });

@@ -101,6 +101,7 @@ jobs:
             persistentStorage: health.memory.persistentStorage,
             zedRuntime: health.zedRuntime,
             apiFootballKeyConfigured: health.apiFootball,
+            apiFootballEnabled: health.apiFootballEnabled,
           }, null, 2));
           NODE
       - name: Smoke test deployed production health endpoint

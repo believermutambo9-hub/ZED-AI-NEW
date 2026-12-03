@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractMatchup, getAcePredictionChatData } from "../features/ace-engine.js";
+import { extractMatchup, getAcePredictionChatData, getFootballPredictionEvidence } from "../features/ace-engine.js";
 import { PredictionEngine, poissonPmf } from "../ace/models/engine.ts";
 import { MonteCarloSimulator } from "../ace/simulation/monteCarlo.ts";
 
@@ -26,6 +26,36 @@ test("Zed withholds predictions when the fixture and recent team history are unv
   assert.equal(result.dataQuality.rating, "INSUFFICIENT");
   assert.ok(result.missingInputs.some((item) => item.includes("verified future fixture")));
   assert.ok(result.missingInputs.some((item) => item.includes("five completed matches")));
+});
+
+test("GENESIS can receive verified football evidence without running the ACE prediction model", async () => {
+  const evidence = {
+    provider: "API-Football v3",
+    providerConfigured: true,
+    providerAvailable: true,
+    fixture: {
+      id: 123,
+      kickoffTime: new Date(Date.now() + 86400000).toISOString(),
+      homeTeam: "Arsenal",
+      awayTeam: "Chelsea",
+      competition: "Premier League"
+    },
+    home: { matchesPlayed: 6, form: "WWDLW" },
+    away: { matchesPlayed: 7, form: "WDLWW" },
+    providerSampleCount: { home: 6, away: 7 },
+    hasTeamRatings: true,
+    marketOdds: null,
+    sources: ["API-Football v3"],
+    missingInputs: []
+  };
+  const result = await getFootballPredictionEvidence("Predict Arsenal vs Chelsea", { evidence });
+  assert.equal(result.predictionAvailable, true);
+  assert.equal(result.mode, "verified_evidence_ready");
+  assert.equal(result.match.homeTeam, "Arsenal");
+  assert.equal(result.evidence.teamSamples.home, 6);
+  assert.equal(result.evidence.teamSamples.away, 7);
+  assert.equal(Object.hasOwn(result, "probabilities"), false);
+  assert.equal(Object.hasOwn(result, "markets"), false);
 });
 
 test("ACE extracts teams from a natural-language automatic fixture request", () => {

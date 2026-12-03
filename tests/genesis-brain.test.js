@@ -32,7 +32,23 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
             requiredPermissions: ["model:paid_tier"],
             tags: ["image"]
           }],
-          tools: [{ name: "verified_research", description: "Research using verified sources.", domain: "research", tags: ["search"] }]
+          tools: [
+            { name: "verified_research", description: "Research using verified sources.", domain: "research", tags: ["search"], parameters: { query: { type: "string", required: true } } },
+            { name: "zed_web_search", description: "Search Zed's configured web providers.", domain: "research", tags: ["web", "search"], parameters: { query: { type: "string", required: true } }, requiredPermissions: ["network:search"] }
+          ],
+          integrations: [{
+            id: "google_workspace",
+            name: "Google Workspace",
+            category: "productivity",
+            description: "Drive, Docs, Calendar and Gmail",
+            configured: false,
+            requiredEnvOrOAuth: ["Google Workspace OAuth 2.0 Bearer Token"],
+            requiredPermissions: ["automation:execute"],
+            supportedActions: ["read_docs", "search_drive"],
+            missingRequirementNote: "Requires user OAuth authorization."
+          }],
+          hasApiKeyConfigured: true,
+          counts: { capabilities: 16, actionTools: 7 }
         }), { status: 200, headers: { "content-type": "application/json" } });
       }
       captured = { url, options, body: JSON.parse(options.body) };
@@ -58,6 +74,9 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
   assert.equal(captured.body.payload.genesisCapabilityContext.capabilities[0].available, true);
   assert.equal(captured.body.payload.genesisCapabilityContext.capabilities[1].boundary, "permission_required");
   assert.equal(captured.body.payload.genesisCapabilityContext.tools[0].name, "verified_research");
+  assert.equal(captured.body.payload.genesisCapabilityContext.tools[1].parameters.query.required, true);
+  assert.equal(captured.body.payload.genesisCapabilityContext.integrations[0].configured, false);
+  assert.equal(captured.body.payload.genesisCapabilityContext.integrations[0].id, "google_workspace");
   assert.match(captured.body.payload.zedFullPrompt, /LIVE GENESIS CAPABILITY REGISTRY/);
   assert.match(captured.body.payload.zedFullPrompt, /permission_required/);
   assert.equal(result.answer, "Zed is ready.");

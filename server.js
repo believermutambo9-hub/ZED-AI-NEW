@@ -1784,6 +1784,9 @@ app.get(
       apiFootball:
         Boolean(process.env.API_FOOTBALL_KEY || process.env.RAPIDAPI_KEY),
 
+      apiFootballEnabled:
+        getFootballIntelligenceStatus().apiFootballEnabled,
+
       webSearch:
         true,
 

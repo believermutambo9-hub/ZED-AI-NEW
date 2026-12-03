@@ -1254,7 +1254,7 @@ function selectGenesisTargetModules(message, options = {}) {
 
   if (
     options.hasSearchEvidence ||
-    /\b(search|web|news|latest|current|today|recent|source|sources|research|what happened)\b/.test(text)
+    /\b(search|web|news|latest|current|today|recent|source|sources|research|what happened|football|fixture|match|team|league|score|weather|temperature|currency|exchange rate|maps|nearby|near me|places|restaurant|hotel|business)\b/.test(text)
   ) add("research", "action");
 
   if (

@@ -1,6 +1,71 @@
 const DEFAULT_BRAIN_URL = "http://127.0.0.1:10001";
 
-function formatGenesisPrediction(oracleDetails) {
+function formatFootballEvidence(footballEvidence) {
+  if (!footballEvidence || typeof footballEvidence !== "object" || Array.isArray(footballEvidence)) {
+    return { lines: [], gaps: [] };
+  }
+
+  const evidence = footballEvidence.evidence && typeof footballEvidence.evidence === "object"
+    ? footballEvidence.evidence
+    : {};
+  const match = footballEvidence.match && typeof footballEvidence.match === "object"
+    ? footballEvidence.match
+    : {};
+  const fixture = evidence.fixture && typeof evidence.fixture === "object"
+    ? evidence.fixture
+    : {};
+  const homeTeam = match.homeTeam || fixture.homeTeam || fixture.teams?.home?.name;
+  const awayTeam = match.awayTeam || fixture.awayTeam || fixture.teams?.away?.name;
+  const competition = match.competition || fixture.competition;
+  const kickoff = match.kickoffTime || fixture.kickoffTime || fixture.date;
+  const lines = [];
+  const gaps = Array.isArray(footballEvidence.missingInputs)
+    ? footballEvidence.missingInputs.filter(value => typeof value === "string" && value.trim())
+    : [];
+
+  if (homeTeam && awayTeam) {
+    lines.push(`Fixture: ${String(homeTeam).slice(0, 100)} vs ${String(awayTeam).slice(0, 100)}`);
+  }
+  if (competition) lines.push(`Competition: ${String(competition).slice(0, 120)}`);
+  if (kickoff) lines.push(`Kickoff: ${String(kickoff).slice(0, 80)}`);
+
+  const sources = Array.isArray(evidence.sources)
+    ? evidence.sources.map(item => typeof item === "string"
+        ? item
+        : item && typeof item === "object"
+          ? item.name || item.provider || item.source || item.label
+          : null).filter(value => typeof value === "string" && value.trim()).slice(0, 8)
+    : [];
+  const provider = typeof evidence.provider === "string" ? evidence.provider : "";
+  const providerNames = [...new Set([...sources, ...(provider && provider !== "Multi-source football evidence" ? [provider] : [])])];
+  if (providerNames.length) lines.push(`Sources: ${providerNames.join(", ")}`);
+  else if (provider) lines.push(`Provider: ${provider}`);
+
+  const samples = evidence.teamSamples && typeof evidence.teamSamples === "object"
+    ? evidence.teamSamples
+    : {};
+  const homeCount = Number(samples.home ?? evidence.home?.matchesPlayed);
+  const awayCount = Number(samples.away ?? evidence.away?.matchesPlayed);
+  if (Number.isFinite(homeCount) || Number.isFinite(awayCount)) {
+    const homeLabel = Number.isFinite(homeCount) ? homeCount : "not verified";
+    const awayLabel = Number.isFinite(awayCount) ? awayCount : "not verified";
+    lines.push(`Recent team history: Home ${homeLabel} completed matches; Away ${awayLabel} completed matches.`);
+  }
+
+  lines.push(`Injury feed: ${evidence.injuriesChecked === true ? "checked" : "not checked"}`);
+  lines.push(`Confirmed lineups: ${evidence.lineupsChecked === true
+    ? (Array.isArray(evidence.lineups) && evidence.lineups.length ? "checked; lineup data available" : "checked; confirmed XI unavailable")
+    : "not checked"}`);
+  const oddsAvailable = Boolean(evidence.marketOdds && (
+    typeof evidence.marketOdds !== "object" || Object.keys(evidence.marketOdds).length > 0
+  ));
+  lines.push(`Bookmaker odds: ${oddsAvailable ? "available in evidence" : "unavailable"}`);
+  if (evidence.dataRetrievedAt) lines.push(`Evidence retrieved: ${String(evidence.dataRetrievedAt).slice(0, 80)}`);
+
+  return { lines, gaps };
+}
+
+function formatGenesisPrediction(oracleDetails, footballEvidence) {
   if (!oracleDetails || typeof oracleDetails !== "object" || Array.isArray(oracleDetails)) return "";
 
   const scenarios = Array.isArray(oracleDetails.scenarios)
@@ -15,14 +80,23 @@ function formatGenesisPrediction(oracleDetails) {
     : oracleDetails.matchupAnalysis && typeof oracleDetails.matchupAnalysis === "object"
       ? oracleDetails.matchupAnalysis
       : null;
+  const footballSummary = formatFootballEvidence(footballEvidence);
+  const allGaps = [...new Set([
+    ...risks,
+    ...footballSummary.gaps,
+    ...(Array.isArray(matchup?.missingLiveDataWarnings)
+      ? matchup.missingLiveDataWarnings.filter(value => typeof value === "string")
+      : [])
+  ])].slice(0, 10);
 
   if (scenarios.length === 0) {
-    if (risks.length === 0 && confidence !== 0) return "";
+    if (allGaps.length === 0 && confidence !== 0) return "";
     return [
       "",
       "Zed prediction status: Prediction withheld.",
       ...(matchup?.matchupTitle ? [`Fixture: ${String(matchup.matchupTitle).slice(0, 180)}`] : []),
-      ...(risks.length ? [`Missing evidence or risks: ${risks.join("; ")}`] : []),
+      ...footballSummary.lines,
+      ...(allGaps.length ? [`Missing evidence or risks: ${allGaps.join("; ")}`] : []),
       ...(oracleDetails.recommendedNextStep
         ? [`Next step: ${String(oracleDetails.recommendedNextStep).slice(0, 300)}`]
         : [])
@@ -33,7 +107,10 @@ function formatGenesisPrediction(oracleDetails) {
     "",
     "Zed match forecast (model estimates, not guarantees):"
   ];
-  if (matchup?.matchupTitle) lines.push(`Fixture: ${String(matchup.matchupTitle).slice(0, 180)}`);
+  if (matchup?.matchupTitle && !footballSummary.lines.some(line => line.startsWith("Fixture:"))) {
+    lines.push(`Fixture: ${String(matchup.matchupTitle).slice(0, 180)}`);
+  }
+  lines.push(...footballSummary.lines);
 
   for (const scenario of scenarios) {
     const outcome = String(scenario.outcome || "Scenario").slice(0, 240);
@@ -50,10 +127,7 @@ function formatGenesisPrediction(oracleDetails) {
   if (Number.isFinite(confidence) && confidence >= 0 && confidence <= 1) {
     lines.push(`Zed forecast confidence: ${(confidence * 100).toFixed(1)}%`);
   }
-  if (risks.length) lines.push(`Risks / evidence gaps: ${risks.join("; ")}`);
-  if (Array.isArray(matchup?.missingLiveDataWarnings) && matchup.missingLiveDataWarnings.length) {
-    lines.push(`Missing live data: ${matchup.missingLiveDataWarnings.filter(value => typeof value === "string").slice(0, 5).join("; ")}`);
-  }
+  if (allGaps.length) lines.push(`Risks / evidence gaps: ${allGaps.join("; ")}`);
   return lines.join("\n");
 }
 
@@ -306,7 +380,7 @@ export function createGenesisBrainClient({
         : null;
       const predictionRequested = payloadOverrides.predictionIntent === true;
       const predictionAppendix = predictionRequested
-        ? formatGenesisPrediction(oracleDetails)
+        ? formatGenesisPrediction(oracleDetails, payloadOverrides.footballEvidence)
         : "";
       let finalAnswer = answer;
 

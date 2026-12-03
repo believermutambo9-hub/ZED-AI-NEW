@@ -20,6 +20,7 @@ import { listAcePredictions, recordAcePredictionResult } from "./features/ace-pr
 import { importHistoricalFootballSeason, getUpcomingTeamFixture, getFootballIntelligenceStatus } from "./features/football-intelligence.js";
 import { askLocalBrain, getLocalBrainStatus } from "./features/local-brain.js";
 import { createGenesisBrainClient } from "./features/genesis-brain.js";
+import { getUserPreferences, saveUserPreferences } from "./storage/user-preferences.js";
 
 import {
   footballFeature,
@@ -2119,6 +2120,56 @@ app.post("/api/zed/predictions/:predictionId/result", async (req, res) => {
 });
 
 // ============================================================
+// ACCOUNT & PERSONALISATION SETTINGS
+// ============================================================
+
+app.get("/api/settings/preferences", async (req, res) => {
+  try {
+    const preferences = await getUserPreferences(req.user.uid);
+    return res.json({ ok: true, preferences });
+  } catch (error) {
+    console.error("User preferences load failed:", error.message);
+    return res.status(503).json({
+      ok: false,
+      error: "Your personalisation settings are temporarily unavailable."
+    });
+  }
+});
+
+app.put("/api/settings/preferences", async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body)
+      ? req.body
+      : {};
+    const allowed = new Set(["responseLength", "tone", "useMemory"]);
+    if (Object.keys(body).some(key => !allowed.has(key))) {
+      return res.status(400).json({ ok: false, error: "Unsupported preference field." });
+    }
+    if (body.responseLength !== undefined &&
+        !["concise", "standard", "detailed"].includes(body.responseLength)) {
+      return res.status(400).json({ ok: false, error: "Choose a valid response length." });
+    }
+    if (body.tone !== undefined &&
+        !["natural", "professional", "friendly"].includes(body.tone)) {
+      return res.status(400).json({ ok: false, error: "Choose a valid response tone." });
+    }
+    if (body.useMemory !== undefined && typeof body.useMemory !== "boolean") {
+      return res.status(400).json({ ok: false, error: "Memory preference must be enabled or disabled." });
+    }
+
+    const current = await getUserPreferences(req.user.uid);
+    const preferences = await saveUserPreferences(req.user.uid, { ...current, ...body });
+    return res.json({ ok: true, preferences });
+  } catch (error) {
+    console.error("User preferences save failed:", error.message);
+    return res.status(503).json({
+      ok: false,
+      error: "Your personalisation settings could not be saved. Please try again."
+    });
+  }
+});
+
+// ============================================================
 // USER MEMORY API
 // ============================================================
 
@@ -3027,11 +3078,21 @@ app.post(
       // CURRENT MEMORY
       // ------------------------------------------------------
 
+      let userPreferences = {
+        responseLength: "concise",
+        tone: "natural",
+        useMemory: true
+      };
+      try {
+        userPreferences = await getUserPreferences(userId);
+      } catch (error) {
+        console.warn("Personalisation preferences unavailable; using defaults:", error.message);
+      }
+
       const memoryContext =
-        getRelevantMemoryContext(
-          userId,
-          userMessage
-        );
+        userPreferences.useMemory
+          ? getRelevantMemoryContext(userId, userMessage)
+          : "";
 
       // ------------------------------------------------------
       // HISTORY
@@ -3355,8 +3416,24 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
       // FINAL AI PROMPT
       // ------------------------------------------------------
 
-      const finalPrompt =
-        prompt;
+      const personalisationInstructions = [
+        "User communication preferences (follow unless the request requires a different format):",
+        userPreferences.responseLength === "detailed"
+          ? "Give a detailed, well-structured explanation when useful."
+          : userPreferences.responseLength === "standard"
+            ? "Use a balanced level of detail; explain important points without unnecessary repetition."
+            : "Be concise and direct; include only details that help answer the request.",
+        userPreferences.tone === "professional"
+          ? "Use a professional, clear and respectful tone."
+          : userPreferences.tone === "friendly"
+            ? "Use a warm, friendly and natural tone."
+            : "Use a natural, conversational tone.",
+        userPreferences.useMemory
+          ? "Relevant saved user memories may be used when supplied in context."
+          : "Do not use saved long-term memories to personalise this response."
+      ].join("\n");
+
+      const finalPrompt = `${personalisationInstructions}\n\n${prompt}`;
 
       // ------------------------------------------------------
       // AI

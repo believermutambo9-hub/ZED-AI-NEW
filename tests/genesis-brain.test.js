@@ -65,7 +65,7 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
   assert.equal(captured.url, "http://127.0.0.1:10001/api/brain/dispatch");
   assert.equal(captured.options.headers.Authorization, "Bearer test-only-secret");
   assert.ok(captured.body.intent.startsWith("Answer the user's question."));
-  assert.match(captured.body.intent, /LIVE GENESIS CAPABILITY REGISTRY/);
+  assert.match(captured.body.intent, /GENESIS has its live capability and integration status in the task metadata/);
   assert.equal(captured.body.payload.source, "zed");
   assert.equal(captured.body.role, "operator");
   assert.equal(captured.body.context.userId, "firebase-user-123");

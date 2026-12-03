@@ -167,6 +167,7 @@ export function createGenesisBrainClient({
       sessionId,
       inlineData = null,
       payload: payloadOverrides = {},
+      targetModules,
       mode = "balanced",
       verifyIndependently = true,
       timeoutMs: requestTimeoutMs = timeoutMs
@@ -211,6 +212,12 @@ export function createGenesisBrainClient({
           genesisCapabilityContext: liveCapabilitySnapshot
         },
         role: "operator",
+        ...(Array.isArray(targetModules) && targetModules.length
+          ? { targetModules: [...new Set(targetModules.filter(value =>
+              typeof value === "string" &&
+              ["security", "multimodal", "intelligence", "memory", "human_social", "research", "cyber", "phoenix_recovery", "reasoning", "prediction", "decision", "action", "verification", "evolution", "learning"].includes(value)
+            ))] }
+          : {}),
         mode,
         verifyIndependently,
         context: {

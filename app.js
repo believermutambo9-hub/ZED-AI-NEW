@@ -544,6 +544,13 @@ function createSettingsPanel() {
       #zedSettingsPanel .settings-close {width:38px;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:inherit;font-size:22px;cursor:pointer}
       #zedSettingsPanel .settings-layout {display:grid;grid-template-columns:230px minmax(0,1fr);min-height:0;height:calc(100% - 83px)}
       #zedSettingsPanel .settings-nav {padding:18px 12px;border-right:1px solid rgba(255,255,255,.09);overflow:auto}
+      #zedSettingsPanel .settings-search-wrap {padding:0 8px 14px;}
+      #zedSettingsPanel .settings-search {width:100%;min-width:0;padding:11px 12px;border:1px solid rgba(255,255,255,.14);border-radius:11px;background:rgba(255,255,255,.045);color:inherit;font:inherit;font-size:13px;outline-offset:3px}
+      #zedSettingsPanel .settings-search::placeholder {color:var(--text-secondary,#999)}
+      #zedSettingsPanel .settings-nav button[hidden], #zedSettingsPanel .settings-nav-label[hidden] {display:none!important}
+      #zedSettingsPanel .settings-search-empty {padding:10px 12px;color:var(--text-secondary,#999);font-size:12px;line-height:1.5}
+      html[data-theme="light"] #zedSettingsPanel .settings-search {background:#fff;border-color:#ddd;color:#202123}
+      @media(max-width:700px) {#zedSettingsPanel .settings-search-wrap {min-width:190px;padding:0 6px 0 0;display:flex;align-items:center} #zedSettingsPanel .settings-search {min-width:190px}}
       #zedSettingsPanel .settings-nav-label {padding:8px 12px;color:var(--text-secondary,#999);font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
       #zedSettingsPanel .settings-nav button {display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;margin:2px 0;border:0;border-radius:10px;background:transparent;color:inherit;text-align:left;font:inherit;font-size:13px;cursor:pointer}
       #zedSettingsPanel .settings-nav button[aria-current="page"] {background:rgba(120,160,255,.16);color:var(--text-primary,#fff)}
@@ -600,6 +607,7 @@ function createSettingsPanel() {
     </header>
     <div class="settings-layout">
       <nav class="settings-nav" aria-label="Settings sections">
+        <div class="settings-search-wrap"><input class="settings-search" id="zedSettingsSearch" type="search" placeholder="Search settings…" aria-label="Search settings" autocomplete="off"></div>
         <div class="settings-nav-label">Preferences</div>
         <button type="button" data-settings-page="appearance" aria-current="page" aria-controls="zedSettingsContent">◐ <span>Appearance</span></button>
         <div class="settings-nav-label">Account</div>
@@ -649,6 +657,51 @@ function createSettingsPanel() {
       });
       renderSettingsPage(page);
     });
+  });
+
+  const settingsSearch = settingsPanel.querySelector("#zedSettingsSearch");
+  settingsSearch?.addEventListener("input", () => {
+    const query = settingsSearch.value.trim().toLocaleLowerCase();
+    const buttons = [...settingsPanel.querySelectorAll("[data-settings-page]")];
+    let visibleCount = 0;
+    buttons.forEach(button => {
+      const label = button.textContent.trim().toLocaleLowerCase();
+      const page = button.dataset.settingsPage;
+      const keywords = ({
+        appearance: "theme colour color display layout text size density",
+        account: "profile email password sign in login google",
+        personalisation: "personalization preferences response tone memory",
+        intelligence: "ai brain assistant status search live information",
+        memory: "chat history conversations saved memories delete",
+        voice: "speech spoken replies microphone language speed",
+        files: "storage library uploads documents delete",
+        privacy: "security privacy sign out reset account",
+        about: "version information help zed"
+      })[page] || "";
+      const match = !query || label.includes(query) || keywords.includes(query);
+      button.hidden = !match;
+      if (match) visibleCount += 1;
+    });
+    let empty = settingsPanel.querySelector(".settings-search-empty");
+    if (!visibleCount && query) {
+      if (!empty) {
+        empty = document.createElement("div");
+        empty.className = "settings-search-empty";
+        empty.textContent = "No matching settings. Try another search.";
+        settingsSearch.parentElement.insertAdjacentElement("afterend", empty);
+      }
+    } else empty?.remove();
+  });
+  settingsSearch?.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      settingsSearch.value = "";
+      settingsSearch.dispatchEvent(new Event("input", { bubbles: true }));
+      settingsSearch.blur();
+    }
+    if (event.key === "Enter") {
+      const firstVisible = [...settingsPanel.querySelectorAll("[data-settings-page]")].find(button => !button.hidden);
+      firstVisible?.click();
+    }
   });
 
   const saved = readAppearancePreferences();
@@ -901,7 +954,7 @@ function renderSettingsPage(page) {
       <p class="settings-section-copy">Your AI assistant, with connected tools for research, files, memory and more.</p>
       <div class="settings-group">
         <div class="settings-row"><div><div class="settings-label">Application</div><div class="settings-help">Zed</div></div></div>
-        <div class="settings-row"><div><div class="settings-label">Version</div><div class="settings-help">1.1.0</div></div></div>
+        <div class="settings-row"><div><div class="settings-label">Version</div><div class="settings-help">2.0.0</div></div></div>
         <div class="settings-row"><div><div class="settings-label">Account</div><div class="settings-help">${escapeSettingsText(state.firebaseUser?.email || "Signed in user")}</div></div></div>
       </div>
       <div class="settings-help">Zed's available features depend on your account, connected services and current service status.</div>

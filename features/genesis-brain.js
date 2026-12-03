@@ -315,7 +315,7 @@ export function createGenesisBrainClient({
         if (scenarios.length > 0) {
           finalAnswer = `The verified football evidence supports a forecast.${predictionAppendix}`;
         } else if (oracleDetails) {
-          finalAnswer = `The evidence gate did not pass, so Zed is withholding the match forecast.${predictionAppendix || "\\nZed prediction status: Prediction withheld."}`;
+          finalAnswer = `The evidence gate did not pass, so Zed is withholding the match forecast.${predictionAppendix || "\nZed prediction status: Prediction withheld."}`;
         } else {
           finalAnswer = "Zed is withholding the prediction because no structured forecast result was returned.";
         }

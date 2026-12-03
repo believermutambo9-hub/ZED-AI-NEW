@@ -61,13 +61,14 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
     }
   });
 
-  const result = await client.dispatch({ prompt: "Answer the user's question.", userRequest: "Hello", userId: "firebase-user-123", sessionId: "chat-123" });
+  const result = await client.dispatch({ prompt: "Answer the user's question.", userRequest: "Hello", userId: "firebase-user-123", sessionId: "chat-123", targetModules: ["security", "reasoning", "verification"] });
   assert.equal(captured.url, "http://127.0.0.1:10001/api/brain/dispatch");
   assert.equal(captured.options.headers.Authorization, "Bearer test-only-secret");
   assert.ok(captured.body.intent.startsWith("Answer the user's question."));
   assert.match(captured.body.intent, /GENESIS has its live capability and integration status in the task metadata/);
   assert.equal(captured.body.payload.source, "zed");
   assert.equal(captured.body.role, "operator");
+  assert.deepEqual(captured.body.targetModules, ["security", "reasoning", "verification"]);
   assert.equal(captured.body.context.userId, "firebase-user-123");
   assert.equal(captured.body.context.sessionId, "chat-123");
   assert.equal(captured.body.payload.genesisCapabilityContext.defaultModel, "gemini-4-hydrogen");

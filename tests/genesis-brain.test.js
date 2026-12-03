@@ -225,13 +225,13 @@ test("Zed returns GENESIS Oracle forecast scenarios in the final prediction answ
 
   assert.equal(dispatchBody.payload.predictionIntent, true);
   assert.equal(result.oracleDetails.overallConfidence, 0.72);
-  assert.match(result.answer, /GENESIS prediction module forecast/);
+  assert.match(result.answer, /Zed match forecast/);
   assert.match(result.answer, /Home win — 63.0%/);
-  assert.match(result.answer, /GENESIS forecast confidence: 72.0%/);
+  assert.match(result.answer, /Zed forecast confidence: 72.0%/);
   assert.match(result.answer, /Away-team lineup not confirmed/);
 });
 
-test("Zed clearly reports a GENESIS-withheld football prediction", async () => {
+test("Zed clearly reports a withheld Zed football prediction", async () => {
   const client = createGenesisBrainClient({
     token: "test-only-secret",
     fetchImpl: async (url) => {

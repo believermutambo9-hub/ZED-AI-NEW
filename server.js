@@ -205,6 +205,7 @@ async function runGenesisBrainSelfTest() {
     mode: "fast",
     verifyIndependently: true,
     timeoutMs: 120_000,
+    targetModules: ["security", "intelligence", "reasoning", "verification"],
     payload: {
       optOutMemory: true,
       source: "zed-runtime-self-test",
@@ -1241,6 +1242,56 @@ async function askOpenRouter(
 // AI FALLBACK SYSTEM
 // ============================================================
 
+function selectGenesisTargetModules(message, options = {}) {
+  const text = String(message || "").toLowerCase();
+  const selected = new Set(["security", "intelligence", "memory", "reasoning", "verification"]);
+  const add = (...modules) => modules.forEach(module => selected.add(module));
+
+  if (
+    options.hasAttachments ||
+    /\b(image|audio|voice|file|document|pdf|photo|picture|spreadsheet|excel|attachment)\b/.test(text)
+  ) add("multimodal");
+
+  if (
+    options.hasSearchEvidence ||
+    /\b(search|web|news|latest|current|today|recent|source|sources|research|what happened)\b/.test(text)
+  ) add("research", "action");
+
+  if (
+    options.isFootballPrediction ||
+    /\b(predict|prediction|forecast|probability|probabilities|odds|likely outcome)\b/.test(text)
+  ) add("research", "prediction", "decision");
+
+  if (/\b(plan|decide|decision|compare|recommend|should i|choose|strategy)\b/.test(text)) {
+    add("decision");
+  }
+  if (/\b(cybersecurity|malware|vulnerability|penetration test|security audit|exploit)\b/.test(text)) {
+    add("cyber");
+  }
+  if (/\b(relationship|feelings|sad|anxious|stress|support|conflict|emotional)\b/.test(text)) {
+    add("human_social");
+  }
+  if (/\b(learn|teach|lesson|study|practice|tutor|training)\b/.test(text)) {
+    add("learning");
+  }
+  if (/\b(fix|repair|recover|restore|troubleshoot|debug|error|failing|failed)\b/.test(text)) {
+    add("phoenix_recovery");
+  }
+  if (/\b(improve|feedback|refine|self-improve|adapt)\b/.test(text)) {
+    add("evolution");
+  }
+  if (/\b(send|create|delete|update|execute|run|connect|integrate|deploy|publish)\b/.test(text)) {
+    add("action");
+  }
+
+  const order = [
+    "security", "multimodal", "intelligence", "memory", "human_social",
+    "research", "cyber", "phoenix_recovery", "reasoning", "prediction",
+    "decision", "action", "verification", "evolution", "learning"
+  ];
+  return order.filter(module => selected.has(module));
+}
+
 async function askAI(
   prompt,
   inlineData = null,
@@ -1254,7 +1305,8 @@ async function askAI(
       inlineData,
       userId: identity.userId,
       sessionId: identity.sessionId,
-      payload: identity.payload || {}
+      payload: identity.payload || {},
+      targetModules: identity.targetModules
     });
   }
 
@@ -3303,6 +3355,11 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
           {
             userId,
             sessionId: conversationId || conversation.id,
+            targetModules: selectGenesisTargetModules(userMessage, {
+              isFootballPrediction,
+              hasSearchEvidence: Boolean(searchData?.results?.length),
+              hasAttachments: Boolean(inlineData)
+            }),
             payload: isFootballPrediction ? {
               predictionIntent: true,
               footballEvidence: footballPredictionEvidence,

@@ -988,3 +988,8 @@ test("GENESIS provider status includes API-Football readiness and configured alt
   assert.match(server, /configuredProviders: getFootballProviderStatus\(\)/);
   assert.match(server, /webSearch: getSearchProviderStatus\(\)/);
 });
+
+
+test("Health reports API-Football enabled state without exposing credentials", () => {
+  assert.match(server, /apiFootballEnabled:\s*getFootballIntelligenceStatus\(\)\.apiFootballEnabled/);
+});

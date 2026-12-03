@@ -17,7 +17,7 @@ import {
 
 import { getFootballPredictionEvidence, extractMatchup } from "./features/ace-engine.js";
 import { listAcePredictions, recordAcePredictionResult } from "./features/ace-prediction-tracker.js";
-import { importHistoricalFootballSeason, getUpcomingTeamFixture } from "./features/football-intelligence.js";
+import { importHistoricalFootballSeason, getUpcomingTeamFixture, getFootballIntelligenceStatus } from "./features/football-intelligence.js";
 import { askLocalBrain, getLocalBrainStatus } from "./features/local-brain.js";
 import { createGenesisBrainClient } from "./features/genesis-brain.js";
 
@@ -387,7 +387,10 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
       }
       case "zed_provider_status": {
         result = {
-          football: getFootballProviderStatus(),
+          football: {
+            intelligence: getFootballIntelligenceStatus(),
+            configuredProviders: getFootballProviderStatus()
+          },
           webSearch: getSearchProviderStatus()
         };
         break;

@@ -2170,6 +2170,34 @@ app.put("/api/settings/preferences", async (req, res) => {
 });
 
 // ============================================================
+// SETTINGS: AI & INTELLIGENCE STATUS
+// ============================================================
+
+app.get("/api/settings/intelligence", async (req, res) => {
+  try {
+    const searchProviders = getSearchProviderStatus();
+    const enabledSearchSources = searchProviders.filter(provider => provider.enabled === true).length;
+    return res.json({
+      ok: true,
+      assistant: {
+        ready: genesisBrainReadiness.ready === true && genesisBrainReadiness.dispatchPassed === true,
+        checkedAt: genesisBrainReadiness.checkedAt || null
+      },
+      liveInformation: {
+        available: enabledSearchSources > 0,
+        enabledSources: enabledSearchSources
+      }
+    });
+  } catch (error) {
+    console.error("Settings intelligence status failed:", error.message);
+    return res.status(503).json({
+      ok: false,
+      error: "Zed's capability status is temporarily unavailable."
+    });
+  }
+});
+
+// ============================================================
 // USER MEMORY API
 // ============================================================
 

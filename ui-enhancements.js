@@ -65,27 +65,14 @@
     sendingObserver.observe(sendButton, { attributes: true, attributeFilter: ["disabled"] });
   }
 
-  // Make dynamically-created settings expose the same theme preference.
-  const settingsObserver = new MutationObserver(() => {
-    const panel = document.getElementById("zedSettingsPanel");
-    if (!panel || panel.querySelector("#zedThemeSetting")) return;
-    const section = document.createElement("div");
-    section.className = "zed-theme-setting";
-    section.id = "zedThemeSetting";
-    const copy = document.createElement("div");
-    copy.innerHTML = "<strong>Appearance</strong><span>Choose how Zed looks on this device.</span>";
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", "Theme");
-    select.innerHTML = '<option value="dark">Dark</option><option value="light">Light</option>';
-    select.value = root.dataset.theme === "light" ? "light" : "dark";
-    select.addEventListener("change", () => applyTheme(select.value));
-    section.append(copy, select);
-    const appearance = [...panel.children].find(child => /Appearance/.test(child.textContent || ""));
-    if (appearance) appearance.replaceWith(section);
-    else panel.prepend(section);
-  });
-  settingsObserver.observe(document.body, { childList: true, subtree: true });
-
+  // Shared theme API for the Settings workspace and the main toolbar toggle.
+  window.zedApplyTheme = applyTheme;
+  try {
+    const appearance = JSON.parse(localStorage.getItem("zed-appearance") || "{}");
+    root.dataset.textSize = ["small", "medium", "large"].includes(appearance.textSize) ? appearance.textSize : "medium";
+    root.dataset.interfaceDensity = appearance.density === "compact" ? "compact" : "comfortable";
+    if (appearance.theme === "light" || appearance.theme === "dark") applyTheme(appearance.theme, false);
+  } catch {}
   // Keyboard shortcuts make desktop use faster while keeping native text editing.
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") {

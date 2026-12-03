@@ -134,3 +134,33 @@ test("Zed runtime client rejects dispatch without an authenticated user identity
   );
   assert.equal(called, false);
 });
+
+
+test("Zed continues dispatch when the optional GENESIS capability snapshot is temporarily unavailable", async () => {
+  const calls = [];
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async (url) => {
+      calls.push(url);
+      if (url.endsWith("/api/brain/status")) {
+        return new Response(JSON.stringify({ error: "Temporarily unavailable" }), { status: 503 });
+      }
+      return new Response(JSON.stringify({
+        status: "completed",
+        output: "Verified response.",
+        verification: { passed: true }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+
+  const result = await client.dispatch({
+    prompt: "Answer safely.",
+    userId: "firebase-user-123"
+  });
+
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].endsWith("/api/brain/status"));
+  assert.ok(calls[1].endsWith("/api/brain/dispatch"));
+  assert.equal(result.answer, "Verified response.");
+  assert.equal(result.verification, true);
+});

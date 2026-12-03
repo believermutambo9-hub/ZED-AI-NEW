@@ -292,7 +292,9 @@ export function createGenesisBrainClient({
               ["security", "multimodal", "intelligence", "memory", "human_social", "research", "cyber", "phoenix_recovery", "reasoning", "prediction", "decision", "action", "verification", "evolution", "learning"].includes(value)
             ))] }
           : {}),
-        mode,
+        mode: payloadOverrides.predictionIntent === true || inlineData
+          ? mode
+          : mode === "balanced" ? "fast" : mode,
         verifyIndependently,
         context: {
           userId: authenticatedUserId,

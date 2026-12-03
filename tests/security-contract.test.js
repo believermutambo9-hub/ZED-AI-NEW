@@ -972,3 +972,12 @@ test("chat message pane supports touch scrolling on mobile browsers", () => {
   assert.match(rule, /-webkit-overflow-scrolling:\s*touch/);
   assert.match(rule, /overscroll-behavior-y:\s*contain/);
 });
+
+
+test("GENESIS web and news tools preserve source, date and provider provenance", () => {
+  assert.match(server, /publishedAt: String\(item\?\.published \|\| item\?\.pubDate \|\| item\?\.date \|\| item\?\.publishedAt \|\| ""\)/);
+  assert.match(server, /dateLabel: String\(item\?\.dateLabel \|\| ""\)/);
+  assert.match(server, /indexedAt: String\(item\?\.indexedAt \|\| ""\)/);
+  assert.match(server, /provider: String\(item\?\.provider \|\| ""\)/);
+  assert.match(server, /item\?\.snippet \|\| item\?\.summary \|\| item\?\.description/);
+});

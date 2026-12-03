@@ -13,6 +13,9 @@ let signInWithEmailAndPassword = null;
 let createUserWithEmailAndPassword = null;
 let onAuthStateChanged = null;
 let signOut = null;
+let updateProfile = null;
+let sendEmailVerification = null;
+let sendPasswordResetEmail = null;
 async function initializeFirebase() {
   const firebaseAppModule = await import(
     "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js"
@@ -44,6 +47,9 @@ async function initializeFirebase() {
     firebaseAuthModule.onAuthStateChanged;
   signOut =
     firebaseAuthModule.signOut;
+  updateProfile = firebaseAuthModule.updateProfile;
+  sendEmailVerification = firebaseAuthModule.sendEmailVerification;
+  sendPasswordResetEmail = firebaseAuthModule.sendPasswordResetEmail;
 }
 // ============================================================
 // STATE
@@ -550,6 +556,9 @@ function createSettingsPanel() {
       #zedSettingsPanel .settings-label {font-size:14px;font-weight:600}
       #zedSettingsPanel .settings-help {margin-top:5px;color:var(--text-secondary,#999);font-size:12px;line-height:1.45}
       #zedSettingsPanel select {min-width:150px;padding:10px 12px;border:1px solid rgba(255,255,255,.17);border-radius:10px;background:var(--settings-bg);color:inherit;font:inherit;font-size:13px}
+      #zedSettingsPanel input:not([type="checkbox"]) {min-width:0;flex:1;padding:10px 12px;border:1px solid rgba(255,255,255,.17);border-radius:10px;background:var(--settings-bg);color:inherit;font:inherit;font-size:13px}
+      #zedSettingsPanel .settings-action {padding:10px 14px;border:1px solid rgba(120,160,255,.35);border-radius:10px;background:rgba(120,160,255,.14);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+      #zedSettingsPanel .settings-action:disabled {opacity:.45;cursor:not-allowed}
       #zedSettingsPanel .settings-saved {min-height:18px;margin-top:14px;color:#80c99a;font-size:12px}
       #zedSettingsPanel .settings-account {font-size:13px;color:var(--text-secondary,#999);overflow-wrap:anywhere}
       html[data-theme="light"] #zedSettingsPanel {background:#fff;color:#202123;border-color:#e5e5e5}
@@ -563,6 +572,7 @@ function createSettingsPanel() {
       html[data-theme="light"] #zedSettingsPanel .settings-nav button:not(:disabled):hover {background:#f0f0f0}
       html[data-theme="light"] #zedSettingsPanel .settings-close {background:#f5f5f5;color:#202123;border-color:#e5e5e5}
       html[data-theme="light"] #zedSettingsPanel select {background:#fff;color:#202123;border-color:#d8d8d8}
+      html[data-theme="light"] #zedSettingsPanel input:not([type="checkbox"]) {background:#fff;color:#202123;border-color:#d8d8d8}
 \n      html[data-text-size="small"] {font-size:14px}\n      html[data-text-size="medium"] {font-size:16px}\n      html[data-text-size="large"] {font-size:18px}\n      html[data-interface-density="compact"] .message {margin-bottom:18px}\n      html[data-interface-density="compact"] .recent-chat, html[data-interface-density="compact"] .sidebar-item {min-height:36px;padding-top:6px!important;padding-bottom:6px!important}\n      html[data-interface-density="compact"] .composer {min-height:56px;padding:5px}\n      html[data-interface-density="compact"] .messages {padding-top:22px}
       @media(max-width:700px) {
         #zedSettingsPanel {inset:0;max-width:none;max-height:none;border-radius:0;border:0}
@@ -585,10 +595,10 @@ function createSettingsPanel() {
         <div class="settings-nav-label">Preferences</div>
         <button type="button" aria-current="page" aria-controls="zedSettingsAppearance">◐ <span>Appearance</span></button>
         <div class="settings-nav-label">Account</div>
-        <button type="button" aria-label="Account settings will be added in the next stage" disabled style="opacity:.45;cursor:not-allowed">♙ <span>Account</span></button>
-        <button type="button" aria-label="Personalisation settings will be added in the next stage" disabled style="opacity:.45;cursor:not-allowed">✧ <span>Personalisation</span></button>
+        <button type="button" data-settings-page="account" aria-controls="zedSettingsContent">♙ <span>Account</span></button>
+        <button type="button" data-settings-page="personalisation" aria-controls="zedSettingsContent">✧ <span>Personalisation</span></button>
       </nav>
-      <main class="settings-content" id="zedSettingsAppearance">
+      <main class="settings-content" id="zedSettingsContent">
         <h2 class="settings-section-title">Appearance</h2>
         <p class="settings-section-copy">Choose how Zed looks and feels on this device. Your choices are saved automatically.</p>
         <div class="settings-group">
@@ -612,6 +622,16 @@ function createSettingsPanel() {
   `;
   document.body.appendChild(settingsPanel);
   document.getElementById("zedSettingsClose")?.addEventListener("click", closeSettings);
+  settingsPanel.querySelectorAll("[data-settings-page]").forEach(button => {
+    button.addEventListener("click", () => {
+      const page = button.dataset.settingsPage;
+      settingsPanel.querySelectorAll("[data-settings-page]").forEach(item => {
+        if (item.dataset.settingsPage === page) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+      });
+      renderSettingsPage(page);
+    });
+  });
 
   const saved = readAppearancePreferences();
   const theme = document.getElementById("zedSettingsTheme");
@@ -627,6 +647,147 @@ function createSettingsPanel() {
   textSize?.addEventListener("change", () => saveAppearancePreferences({ textSize: textSize.value }));
   density?.addEventListener("change", () => saveAppearancePreferences({ density: density.value }));
 }
+
+let settingsPreferences = { responseLength: "concise", tone: "natural", useMemory: true };
+let settingsPreferencesLoaded = false;
+
+function renderSettingsPage(page) {
+  const content = document.getElementById("zedSettingsContent");
+  if (!content) return;
+
+  if (page === "account") {
+    const user = state.firebaseUser;
+    const providers = Array.isArray(user?.providerData)
+      ? user.providerData.map(provider => provider.providerId === "google.com" ? "Google" : provider.providerId === "password" ? "Email and password" : provider.providerId).join(", ")
+      : "Firebase";
+    content.innerHTML = `
+      <h2 class="settings-section-title">Account</h2>
+      <p class="settings-section-copy">Manage your Zed profile and sign-in security.</p>
+      <div class="settings-group">
+        <div class="settings-label">Profile name</div>
+        <div class="settings-help">This name is shown on your Zed account.</div>
+        <div class="settings-row" style="margin-top:12px">
+          <input id="zedAccountDisplayName" type="text" maxlength="80" value="${escapeSettingsText(user?.displayName || "")}" aria-label="Profile name" placeholder="Your name">
+          <button id="zedAccountSaveName" type="button" class="settings-action">Save name</button>
+        </div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-label">Email address</div>
+        <div class="settings-help">${escapeSettingsText(user?.email || "No email address available")}</div>
+        <div class="settings-help" style="margin-top:8px">${user?.emailVerified ? "Email verified" : "Email not verified"} · Sign-in method: ${escapeSettingsText(providers || "Unknown")}</div>
+        ${user?.email && !user.emailVerified ? '<button id="zedAccountVerifyEmail" type="button" class="settings-action" style="margin-top:12px">Send verification email</button>' : ""}
+      </div>
+      <div class="settings-group">
+        <div class="settings-label">Password</div>
+        <div class="settings-help">Send a secure password-reset link to your account email.</div>
+        <button id="zedAccountResetPassword" type="button" class="settings-action" style="margin-top:12px" ${user?.email ? "" : "disabled"}>Send password reset</button>
+      </div>
+      <div id="zedAccountStatus" class="settings-saved" role="status" aria-live="polite"></div>
+    `;
+    content.querySelector("#zedAccountSaveName")?.addEventListener("click", async () => {
+      const name = content.querySelector("#zedAccountDisplayName")?.value.trim();
+      const status = content.querySelector("#zedAccountStatus");
+      if (!name || name.length > 80) { if (status) status.textContent = "Enter a name up to 80 characters."; return; }
+      try {
+        if (!state.firebaseUser || !updateProfile) throw new Error("Please sign in again.");
+        await updateProfile(state.firebaseUser, { displayName: name });
+        updateAccountPanel();
+        if (status) status.textContent = "Profile name updated.";
+      } catch (error) { if (status) status.textContent = error.message || "Profile name could not be updated."; }
+    });
+    content.querySelector("#zedAccountVerifyEmail")?.addEventListener("click", async () => {
+      const status = content.querySelector("#zedAccountStatus");
+      try {
+        if (!state.firebaseUser || !sendEmailVerification) throw new Error("Please sign in again.");
+        await sendEmailVerification(state.firebaseUser);
+        if (status) status.textContent = "Verification email sent. Check your inbox.";
+      } catch (error) { if (status) status.textContent = error.message || "Verification email could not be sent."; }
+    });
+    content.querySelector("#zedAccountResetPassword")?.addEventListener("click", async () => {
+      const status = content.querySelector("#zedAccountStatus");
+      try {
+        if (!firebaseAuth || !state.firebaseUser?.email || !sendPasswordResetEmail) throw new Error("Password reset is unavailable for this account.");
+        await sendPasswordResetEmail(firebaseAuth, state.firebaseUser.email);
+        if (status) status.textContent = "Password-reset email sent. Check your inbox.";
+      } catch (error) { if (status) status.textContent = error.message || "Password-reset email could not be sent."; }
+    });
+    return;
+  }
+
+  if (page === "personalisation") {
+    content.innerHTML = `
+      <h2 class="settings-section-title">Personalisation</h2>
+      <p class="settings-section-copy">Choose how Zed communicates and whether it can use your saved memories to add relevant context.</p>
+      <div class="settings-group">
+        <div class="settings-row">
+          <div><div class="settings-label">Response length</div><div class="settings-help">Set the usual level of detail in answers.</div></div>
+          <select id="zedPreferenceLength" aria-label="Response length">
+            <option value="concise">Concise</option><option value="standard">Balanced</option><option value="detailed">Detailed</option>
+          </select>
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-label">Communication style</div><div class="settings-help">Choose the default tone Zed should use.</div></div>
+          <select id="zedPreferenceTone" aria-label="Communication style">
+            <option value="natural">Natural</option><option value="professional">Professional</option><option value="friendly">Friendly</option>
+          </select>
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-label">Use saved memories</div><div class="settings-help">Allow Zed to use your saved memories when they are relevant. This does not delete existing memories.</div></div>
+          <input id="zedPreferenceMemory" type="checkbox" aria-label="Use saved memories">
+        </div>
+      </div>
+      <div id="zedPreferencesStatus" class="settings-saved" role="status" aria-live="polite"></div>
+    `;
+    const length = content.querySelector("#zedPreferenceLength");
+    const tone = content.querySelector("#zedPreferenceTone");
+    const memory = content.querySelector("#zedPreferenceMemory");
+    if (length) length.value = settingsPreferences.responseLength;
+    if (tone) tone.value = settingsPreferences.tone;
+    if (memory) memory.checked = settingsPreferences.useMemory;
+    const save = async changes => {
+      const status = content.querySelector("#zedPreferencesStatus");
+      try {
+        const response = await apiFetch("/api/settings/preferences", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(changes)
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Preferences could not be saved.");
+        settingsPreferences = data.preferences;
+        if (status) status.textContent = "Personalisation saved to your account.";
+      } catch (error) {
+        if (status) status.textContent = error.message || "Could not save personalisation.";
+      }
+    };
+    length?.addEventListener("change", () => void save({ responseLength: length.value }));
+    tone?.addEventListener("change", () => void save({ tone: tone.value }));
+    memory?.addEventListener("change", () => void save({ useMemory: memory.checked }));
+  }
+}
+
+function escapeSettingsText(value) {
+  return String(value || "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character]);
+}
+
+async function loadSettingsPreferences() {
+  try {
+    const response = await apiFetch("/api/settings/preferences");
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "Preferences unavailable.");
+    settingsPreferences = data.preferences;
+    settingsPreferencesLoaded = true;
+    const currentPage = settingsPanel?.querySelector('[data-settings-page][aria-current="page"]')?.dataset.settingsPage;
+    if (currentPage === "personalisation") renderSettingsPage("personalisation");
+  } catch (error) {
+    settingsPreferencesLoaded = false;
+    const status = document.getElementById("zedPreferencesStatus");
+    if (status) status.textContent = error.message || "Personalisation could not be loaded.";
+  }
+}
+
 function readAppearancePreferences() {
   const defaults = { theme: "dark", textSize: "medium", density: "comfortable" };
   try {
@@ -665,6 +826,7 @@ function openSettings() {
   if (themeSelect) themeSelect.value = document.documentElement.dataset.theme === "light" ? "light" : saved.theme;
   settingsPanel.style.display = "block";
   state.settingsOpen = true;
+  void loadSettingsPreferences();
   document.getElementById("zedSettingsClose")?.focus();
 }
 function closeSettings() {

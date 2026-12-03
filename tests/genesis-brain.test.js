@@ -78,7 +78,7 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
   assert.equal(captured.body.payload.genesisCapabilityContext.tools[1].requiredPermissions.includes("network:search"), true);
   assert.equal(captured.body.payload.genesisCapabilityContext.integrations[0].configured, false);
   assert.equal(captured.body.payload.genesisCapabilityContext.integrations[0].id, "google_workspace");
-  assert.match(captured.body.payload.zedFullPrompt, /LIVE GENESIS CAPABILITY REGISTRY/);
+  assert.match(captured.body.payload.zedFullPrompt, /GENESIS has its live capability and integration status/);
   assert.match(captured.body.payload.zedFullPrompt, /permission_required/);
   assert.equal(result.answer, "Zed is ready.");
   assert.equal(result.provider, "zed");

@@ -981,3 +981,10 @@ test("GENESIS web and news tools preserve source, date and provider provenance",
   assert.match(server, /provider: String\(item\?\.provider \|\| ""\)/);
   assert.match(server, /item\?\.snippet \|\| item\?\.summary \|\| item\?\.description/);
 });
+
+
+test("GENESIS provider status includes API-Football readiness and configured alternatives", () => {
+  assert.match(server, /intelligence: getFootballIntelligenceStatus\(\)/);
+  assert.match(server, /configuredProviders: getFootballProviderStatus\(\)/);
+  assert.match(server, /webSearch: getSearchProviderStatus\(\)/);
+});

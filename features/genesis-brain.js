@@ -28,19 +28,14 @@ export function createGenesisBrainClient({
       if (!response.ok) throw new Error(`GENESIS status returned HTTP ${response.status}.`);
       const status = await response.json();
       const capabilities = Array.isArray(status?.capabilities)
-        ? status.capabilities.slice(0, 100).map(item => ({
+        ? status.capabilities.slice(0, 50).map(item => ({
             id: String(item?.id || ""),
             name: String(item?.name || ""),
             domain: String(item?.domain || "unknown"),
-            pack: typeof item?.pack === "string" ? item.pack : null,
-            description: String(item?.description || "").slice(0, 500),
             boundary: String(item?.boundary || "external_tool_required"),
             available: item?.available === true,
             requiredPermissions: Array.isArray(item?.requiredPermissions)
-              ? item.requiredPermissions.filter(value => typeof value === "string").slice(0, 12)
-              : [],
-            tags: Array.isArray(item?.tags)
-              ? item.tags.filter(value => typeof value === "string").slice(0, 20)
+              ? item.requiredPermissions.filter(value => typeof value === "string").slice(0, 8)
               : []
           })).filter(item => item.id && item.name)
         : [];
@@ -52,40 +47,36 @@ export function createGenesisBrainClient({
           })).filter(item => item.kind)
         : [];
       const tools = Array.isArray(status?.tools)
-        ? status.tools.slice(0, 80).map(item => ({
+        ? status.tools.slice(0, 40).map(item => ({
             name: String(item?.name || ""),
-            description: String(item?.description || "").slice(0, 500),
+            description: String(item?.description || "").slice(0, 240),
             domain: typeof item?.domain === "string" ? item.domain : null,
             tags: Array.isArray(item?.tags)
-              ? item.tags.filter(value => typeof value === "string").slice(0, 20)
+              ? item.tags.filter(value => typeof value === "string").slice(0, 10)
               : [],
-            parameters: item?.parameters && typeof item.parameters === "object" && !Array.isArray(item.parameters)
-              ? item.parameters
-              : {},
             requiredPermissions: Array.isArray(item?.requiredPermissions)
-              ? item.requiredPermissions.filter(value => typeof value === "string").slice(0, 12)
+              ? item.requiredPermissions.filter(value => typeof value === "string").slice(0, 8)
               : [],
             requiresApproval: item?.requiresApproval === true,
             sandboxed: item?.sandboxed === true
           })).filter(item => item.name)
         : [];
       const integrations = Array.isArray(status?.integrations)
-        ? status.integrations.slice(0, 40).map(item => ({
+        ? status.integrations.slice(0, 20).map(item => ({
             id: String(item?.id || ""),
             name: String(item?.name || ""),
             category: String(item?.category || "external"),
-            description: String(item?.description || "").slice(0, 500),
             configured: item?.configured === true,
             requiredEnvOrOAuth: Array.isArray(item?.requiredEnvOrOAuth)
-              ? item.requiredEnvOrOAuth.filter(value => typeof value === "string").slice(0, 12)
+              ? item.requiredEnvOrOAuth.filter(value => typeof value === "string").slice(0, 8)
               : [],
             requiredPermissions: Array.isArray(item?.requiredPermissions)
-              ? item.requiredPermissions.filter(value => typeof value === "string").slice(0, 12)
+              ? item.requiredPermissions.filter(value => typeof value === "string").slice(0, 8)
               : [],
             supportedActions: Array.isArray(item?.supportedActions)
-              ? item.supportedActions.filter(value => typeof value === "string").slice(0, 20)
+              ? item.supportedActions.filter(value => typeof value === "string").slice(0, 12)
               : [],
-            missingRequirementNote: String(item?.missingRequirementNote || "").slice(0, 300)
+            missingRequirementNote: String(item?.missingRequirementNote || "").slice(0, 180)
           })).filter(item => item.id && item.name)
         : [];
 
@@ -132,17 +123,24 @@ export function createGenesisBrainClient({
       }
 
       const liveCapabilitySnapshot = await getCapabilitySnapshot();
+      const availableToolNames = liveCapabilitySnapshot?.tools
+        ?.filter(item => item.name)
+        .map(item => item.name)
+        .slice(0, 24) || [];
+      const unavailableIntegrations = liveCapabilitySnapshot?.integrations
+        ?.filter(item => item.configured !== true)
+        .map(item => item.name)
+        .slice(0, 12) || [];
       const capabilityContext = liveCapabilitySnapshot
         ? [
-            "LIVE GENESIS CAPABILITY REGISTRY (authoritative runtime snapshot).",
-            "Use only capabilities marked available=true; respect each boundary and requiredPermissions.",
-            "Registered Action Tools are callable through the GENESIS Action engine. Use the relevant registered Zed host tool when its live data or service is needed; do not fabricate tool results.",
-            "External integrations marked configured=false are not connected. Do not claim to execute their actions; state the exact missing requirement when relevant.",
-            "A capability marked unavailable or requiring an external tool/permission is not currently executable by Zed unless the required integration or authorization is explicitly supplied.",
-            JSON.stringify(liveCapabilitySnapshot)
-          ].join("\n")
-        : "GENESIS capability status could not be refreshed; rely only on capabilities actually available inside the current brain dispatch and do not assume host integrations are connected.";
-      const boundedCapabilityContext = capabilityContext.slice(0, 18_000);
+            "GENESIS has its live capability and integration status in the task metadata.",
+            "Use only registered Action Tools and capabilities marked available=true; respect their permission boundaries.",
+            "Never claim an integration is connected when its configured flag is false.",
+            availableToolNames.length ? `Registered tools: ${availableToolNames.join(", ")}.` : "No external host tools are currently registered.",
+            unavailableIntegrations.length ? `Not connected: ${unavailableIntegrations.join(", ")}.` : ""
+          ].filter(Boolean).join("\n")
+        : "GENESIS capability status could not be refreshed; use only capabilities available in the current dispatch.";
+      const boundedCapabilityContext = capabilityContext.slice(0, 2_500);
       const promptBudget = Math.max(0, 120_000 - boundedCapabilityContext.length - 2);
       const enrichedPrompt = `${fullPrompt.slice(0, promptBudget)}\n\n${boundedCapabilityContext}`;
 

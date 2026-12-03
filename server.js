@@ -3370,7 +3370,7 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
             targetModules: selectGenesisTargetModules(userMessage, {
               isFootballPrediction,
               hasSearchEvidence: Boolean(searchData?.results?.length),
-              hasAttachments: Boolean(inlineData)
+              hasAttachments: Boolean(uploadedFile)
             }),
             payload: isFootballPrediction ? {
               predictionIntent: true,

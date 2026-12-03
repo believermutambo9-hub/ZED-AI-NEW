@@ -83,6 +83,40 @@ export async function getAcePredictionChatData(message = "", options = {}) {
       : [])
   ];
 
+  if (options.evidenceOnly === true) {
+    return {
+      source: "Zed verified football evidence",
+      predictionAvailable: fixtureVerifiedAndFuture && teamHistoryVerified,
+      mode: fixtureVerifiedAndFuture && teamHistoryVerified
+        ? "verified_evidence_ready"
+        : "insufficient_verified_evidence",
+      match: {
+        homeTeam: evidence.fixture?.homeTeam || matchup.homeTeam,
+        awayTeam: evidence.fixture?.awayTeam || matchup.awayTeam,
+        competition: evidence.fixture?.competition || "Not verified",
+        kickoffTime: evidence.fixture?.kickoffTime || "Not verified"
+      },
+      evidence: {
+        provider: evidence.provider,
+        providerConfigured: evidence.providerConfigured,
+        providerAvailable: evidence.providerAvailable,
+        fixture: evidence.fixture,
+        teamSamples: evidence.providerSampleCount || { home: homeSamples, away: awaySamples },
+        home: evidence.home || null,
+        away: evidence.away || null,
+        h2h: evidence.h2h || null,
+        injuries: evidence.injuries || [],
+        injuriesChecked: Boolean(evidence.injuriesChecked),
+        lineups: evidence.lineups || [],
+        lineupsChecked: Boolean(evidence.lineupsChecked),
+        marketOdds: evidence.marketOdds || null,
+        sources: evidence.sources || [],
+        dataRetrievedAt: evidence.dataRetrievedAt || null
+      },
+      missingInputs: gateMissingInputs
+    };
+  }
+
   if (!fixtureVerifiedAndFuture || !teamHistoryVerified) {
     return {
       source: "Zed football analysis",
@@ -258,4 +292,13 @@ export async function getAcePredictionChatData(message = "", options = {}) {
       tracker: trackerPersistence
     }
   };
+}
+
+
+/**
+ * Collects verified football evidence without running the legacy ACE prediction model.
+ * GENESIS consumes this evidence and owns the final prediction.
+ */
+export async function getFootballPredictionEvidence(message = "", options = {}) {
+  return getAcePredictionChatData(message, { ...options, evidenceOnly: true });
 }

@@ -20,7 +20,7 @@ function formatGenesisPrediction(oracleDetails) {
     if (risks.length === 0 && confidence !== 0) return "";
     return [
       "",
-      "GENESIS prediction status: Prediction withheld.",
+      "Zed prediction status: Prediction withheld.",
       ...(matchup?.matchupTitle ? [`Fixture: ${String(matchup.matchupTitle).slice(0, 180)}`] : []),
       ...(risks.length ? [`Missing evidence or risks: ${risks.join("; ")}`] : []),
       ...(oracleDetails.recommendedNextStep
@@ -31,7 +31,7 @@ function formatGenesisPrediction(oracleDetails) {
 
   const lines = [
     "",
-    "GENESIS prediction module forecast (model estimates, not guarantees):"
+    "Zed match forecast (model estimates, not guarantees):"
   ];
   if (matchup?.matchupTitle) lines.push(`Fixture: ${String(matchup.matchupTitle).slice(0, 180)}`);
 
@@ -48,7 +48,7 @@ function formatGenesisPrediction(oracleDetails) {
   }
 
   if (Number.isFinite(confidence) && confidence >= 0 && confidence <= 1) {
-    lines.push(`GENESIS forecast confidence: ${(confidence * 100).toFixed(1)}%`);
+    lines.push(`Zed forecast confidence: ${(confidence * 100).toFixed(1)}%`);
   }
   if (risks.length) lines.push(`Risks / evidence gaps: ${risks.join("; ")}`);
   if (Array.isArray(matchup?.missingLiveDataWarnings) && matchup.missingLiveDataWarnings.length) {

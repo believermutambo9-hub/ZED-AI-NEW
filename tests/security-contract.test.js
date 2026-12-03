@@ -897,10 +897,14 @@ test("news search resolves aggregator redirects before enforcing article-level p
   assert.ok(webSearchModule.includes("allResults = allResults.filter(result => isDirectArticleUrl(result.url))"));
 });
 
-test("ACE is only given a verified matchup and never guesses a single-team opponent", () => {
-  assert.match(server, /const acePrediction = requestedMatchup \? await getAcePredictionChatData/);
+test("GENESIS owns football predictions and receives evidence rather than ACE predictions", () => {
+  assert.match(server, /getFootballPredictionEvidence/);
+  assert.match(server, /evidence only; no ACE prediction was calculated/);
+  assert.match(server, /predictionIntent: true/);
+  assert.match(server, /footballEvidence: footballPredictionEvidence/);
+  assert.doesNotMatch(server, /getAcePredictionChatData/);
   assert.match(server, /No verified upcoming fixture could be resolved/);
-  assert.match(server, /Do not invent an opponent or issue a match prediction/);
+  assert.match(server, /GENESIS must not issue a match prediction/);
 });
 
 

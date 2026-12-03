@@ -15,7 +15,7 @@ import {
   createScheduledTask, listScheduledTasks, updateScheduledTask, deleteScheduledTask
 } from "./storage/scheduled-tasks.js";
 
-import { getAcePredictionChatData, extractMatchup } from "./features/ace-engine.js";
+import { getFootballPredictionEvidence, extractMatchup } from "./features/ace-engine.js";
 import { listAcePredictions, recordAcePredictionResult } from "./features/ace-prediction-tracker.js";
 import { importHistoricalFootballSeason, getUpcomingTeamFixture } from "./features/football-intelligence.js";
 import { askLocalBrain, getLocalBrainStatus } from "./features/local-brain.js";
@@ -1253,7 +1253,8 @@ async function askAI(
       userRequest,
       inlineData,
       userId: identity.userId,
-      sessionId: identity.sessionId
+      sessionId: identity.sessionId,
+      payload: identity.payload || {}
     });
   }
 
@@ -2992,6 +2993,7 @@ app.post(
       let footballUsed = footballDataRequest || footballNewsRequest;
       let footballMode = footballDataRequest && !footballNewsRequest ? getFootballRequestType(userMessage) : null;
       let footballData = "";
+      let footballPredictionEvidence = null;
 
       // Zed's integrated football analysis handles next-fixture predictions. Do not call the older
       // ESPN-only team endpoint first; that endpoint currently returns 403 on staging.
@@ -3101,38 +3103,63 @@ app.post(
 
       if (isFootballPrediction) {
         try {
-          let aceRequest = userMessage;
+          let evidenceRequest = userMessage;
           let requestedMatchup = extractMatchup(userMessage);
           let verifiedFixture = null;
+
           if (!requestedMatchup) {
             const requestedTeam = getDetectedFootballTeam(userMessage);
             if (requestedTeam && /\b(next|upcoming|scheduled|fixture|match|game)\b/i.test(userMessage)) {
               const nextFixture = await getUpcomingTeamFixture(requestedTeam.name);
               if (nextFixture?.homeTeam && nextFixture?.awayTeam) {
                 verifiedFixture = nextFixture;
-                aceRequest = `${nextFixture.homeTeam} vs ${nextFixture.awayTeam}. Analyse this verified upcoming fixture and produce an evidence-gated prediction.`;
+                evidenceRequest = `${nextFixture.homeTeam} vs ${nextFixture.awayTeam}. Analyse this verified upcoming fixture.`;
                 footballData += "\n\nVerified next fixture resolved from " + nextFixture.source + ": " + JSON.stringify(nextFixture);
-                requestedMatchup = extractMatchup(aceRequest);
+                requestedMatchup = extractMatchup(evidenceRequest);
               } else {
-                footballData += "\n\nNo verified upcoming fixture could be resolved for " + requestedTeam.name + ". Do not invent an opponent or issue a match prediction.";
+                footballData += "\n\nNo verified upcoming fixture could be resolved for " + requestedTeam.name + ". GENESIS must not issue a match prediction.";
               }
             }
           }
-          const acePrediction = requestedMatchup ? await getAcePredictionChatData(aceRequest, {
-            userId,
-            webSearchResults: searchData?.results || [],
-            webSearchUsed: searchUsed,
-            zedFootballData: footballData,
-            verifiedFixture
-          }) : null;
-          if (acePrediction) {
-            footballData += "\n\nZed football analysis (structured match data + Zed web research): \n" + JSON.stringify(acePrediction, null, 2);
+
+          if (requestedMatchup) {
+            footballPredictionEvidence = await getFootballPredictionEvidence(evidenceRequest, {
+              userId,
+              webSearchResults: searchData?.results || [],
+              webSearchUsed: searchUsed,
+              zedFootballData: footballData,
+              verifiedFixture
+            });
+            if (footballPredictionEvidence) {
+              footballData += "\n\nVerified football evidence for GENESIS Prediction module (evidence only; no ACE prediction was calculated):\n" +
+                JSON.stringify(footballPredictionEvidence, null, 2);
+            } else {
+              footballPredictionEvidence = {
+                predictionAvailable: false,
+                match: null,
+                evidence: null,
+                missingInputs: ["The requested matchup could not be resolved into two distinct teams."]
+              };
+              footballData += "\n\nNo verified football evidence package was available. GENESIS must withhold the prediction.";
+            }
           } else {
-            footballData += "\n\nZed could not identify both teams clearly. Do not invent a matchup; ask for the home and away teams.";
+            footballPredictionEvidence = {
+              predictionAvailable: false,
+              match: null,
+              evidence: null,
+              missingInputs: ["The home and away teams could not be identified clearly. No prediction is issued."]
+            };
+            footballData += "\n\nZed could not identify both teams clearly. GENESIS must ask for the home and away teams instead of predicting.";
           }
         } catch (error) {
-          console.warn("Zed football analysis notice:", error?.message || error);
-          footballData += "\n\nZed's football analysis is temporarily unavailable. Use only the retrieved evidence and explain the limitation.";
+          console.warn("Football evidence collection notice:", error?.message || error);
+          footballPredictionEvidence = {
+            predictionAvailable: false,
+            match: null,
+            evidence: null,
+            missingInputs: ["Verified football evidence collection is temporarily unavailable."]
+          };
+          footballData += "\n\nVerified football evidence is temporarily unavailable. GENESIS must withhold the prediction.";
         }
       }
 
@@ -3273,7 +3300,22 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
             ? uploadedFile.inlineData
             : null,
           userMessage,
-          { userId, sessionId: conversationId || conversation.id }
+          {
+            userId,
+            sessionId: conversationId || conversation.id,
+            payload: isFootballPrediction ? {
+              predictionIntent: true,
+              footballEvidence: footballPredictionEvidence,
+              webSearchResults: Array.isArray(searchData?.results)
+                ? searchData.results.slice(0, 10).map(item => ({
+                    title: String(item?.title || "").slice(0, 300),
+                    url: String(item?.url || "").slice(0, 1500),
+                    snippet: String(item?.snippet || item?.description || "").slice(0, 1200),
+                    publishedAt: String(item?.publishedAt || item?.date || "").slice(0, 80)
+                  }))
+                : []
+            } : {}
+          }
         );
       console.info("Zed chat performance:", JSON.stringify({
         provider: result.provider,

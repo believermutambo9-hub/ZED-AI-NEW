@@ -298,3 +298,33 @@ test("Zed clearly reports a withheld Zed football prediction", async () => {
   assert.doesNotMatch(result.answer, /Arsenal are likely to win 2-0/i);
   assert.match(result.answer, /No verified future fixture/);
 });
+
+test("Zed keeps balanced GENESIS thinking for multimodal requests", async () => {
+  let dispatchBody;
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async (url, options = {}) => {
+      if (url.endsWith("/api/brain/status")) {
+        return new Response(JSON.stringify({ modules: [], capabilities: [], tools: [], integrations: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      dispatchBody = JSON.parse(options.body);
+      return new Response(JSON.stringify({
+        status: "completed",
+        output: "Attachment received.",
+        verification: { passed: true }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+
+  await client.dispatch({
+    prompt: "Inspect this attachment.",
+    userId: "firebase-user-123",
+    inlineData: { data: "aGVsbG8=", mimeType: "text/plain" }
+  });
+
+  assert.equal(dispatchBody.mode, "balanced");
+  assert.equal(dispatchBody.attachments.length, 1);
+});

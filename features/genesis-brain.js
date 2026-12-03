@@ -52,17 +52,41 @@ export function createGenesisBrainClient({
           })).filter(item => item.kind)
         : [];
       const tools = Array.isArray(status?.tools)
-        ? status.tools.slice(0, 50).map(item => ({
+        ? status.tools.slice(0, 80).map(item => ({
             name: String(item?.name || ""),
             description: String(item?.description || "").slice(0, 500),
             domain: typeof item?.domain === "string" ? item.domain : null,
             tags: Array.isArray(item?.tags)
               ? item.tags.filter(value => typeof value === "string").slice(0, 20)
               : [],
+            parameters: item?.parameters && typeof item.parameters === "object" && !Array.isArray(item.parameters)
+              ? item.parameters
+              : {},
             requiredPermissions: Array.isArray(item?.requiredPermissions)
               ? item.requiredPermissions.filter(value => typeof value === "string").slice(0, 12)
-              : []
+              : [],
+            requiresApproval: item?.requiresApproval === true,
+            sandboxed: item?.sandboxed === true
           })).filter(item => item.name)
+        : [];
+      const integrations = Array.isArray(status?.integrations)
+        ? status.integrations.slice(0, 40).map(item => ({
+            id: String(item?.id || ""),
+            name: String(item?.name || ""),
+            category: String(item?.category || "external"),
+            description: String(item?.description || "").slice(0, 500),
+            configured: item?.configured === true,
+            requiredEnvOrOAuth: Array.isArray(item?.requiredEnvOrOAuth)
+              ? item.requiredEnvOrOAuth.filter(value => typeof value === "string").slice(0, 12)
+              : [],
+            requiredPermissions: Array.isArray(item?.requiredPermissions)
+              ? item.requiredPermissions.filter(value => typeof value === "string").slice(0, 12)
+              : [],
+            supportedActions: Array.isArray(item?.supportedActions)
+              ? item.supportedActions.filter(value => typeof value === "string").slice(0, 20)
+              : [],
+            missingRequirementNote: String(item?.missingRequirementNote || "").slice(0, 300)
+          })).filter(item => item.id && item.name)
         : [];
 
       capabilitySnapshot = {
@@ -72,7 +96,10 @@ export function createGenesisBrainClient({
         defaultThinkingMode: typeof status?.defaultThinkingMode === "string" ? status.defaultThinkingMode : null,
         modules,
         capabilities,
-        tools
+        tools,
+        integrations,
+        hasApiKeyConfigured: status?.hasApiKeyConfigured === true,
+        counts: status?.counts && typeof status.counts === "object" ? status.counts : {}
       };
       capabilitySnapshotFetchedAt = now;
       return capabilitySnapshot;
@@ -109,6 +136,8 @@ export function createGenesisBrainClient({
         ? [
             "LIVE GENESIS CAPABILITY REGISTRY (authoritative runtime snapshot).",
             "Use only capabilities marked available=true; respect each boundary and requiredPermissions.",
+            "Registered Action Tools are callable through the GENESIS Action engine. Use the relevant registered Zed host tool when its live data or service is needed; do not fabricate tool results.",
+            "External integrations marked configured=false are not connected. Do not claim to execute their actions; state the exact missing requirement when relevant.",
             "A capability marked unavailable or requiring an external tool/permission is not currently executable by Zed unless the required integration or authorization is explicitly supplied.",
             JSON.stringify(liveCapabilitySnapshot)
           ].join("\n")

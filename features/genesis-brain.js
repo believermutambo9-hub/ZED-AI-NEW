@@ -10,6 +10,80 @@ export function createGenesisBrainClient({
     throw new TypeError("A fetch implementation is required.");
   }
 
+  let capabilitySnapshot = null;
+  let capabilitySnapshotFetchedAt = 0;
+
+  async function getCapabilitySnapshot({ forceRefresh = false } = {}) {
+    const now = Date.now();
+    if (!forceRefresh && capabilitySnapshot && now - capabilitySnapshotFetchedAt < 30_000) {
+      return capabilitySnapshot;
+    }
+
+    try {
+      const response = await fetchImpl(`${baseUrl.replace(/\\/$/, "")}/api/brain/status`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(5_000)
+      });
+      if (!response.ok) throw new Error(`GENESIS status returned HTTP ${response.status}.`);
+      const status = await response.json();
+      const capabilities = Array.isArray(status?.capabilities)
+        ? status.capabilities.slice(0, 100).map(item => ({
+            id: String(item?.id || ""),
+            name: String(item?.name || ""),
+            domain: String(item?.domain || "unknown"),
+            pack: typeof item?.pack === "string" ? item.pack : null,
+            description: String(item?.description || "").slice(0, 500),
+            boundary: String(item?.boundary || "external_tool_required"),
+            available: item?.available === true,
+            requiredPermissions: Array.isArray(item?.requiredPermissions)
+              ? item.requiredPermissions.filter(value => typeof value === "string").slice(0, 12)
+              : [],
+            tags: Array.isArray(item?.tags)
+              ? item.tags.filter(value => typeof value === "string").slice(0, 20)
+              : []
+          })).filter(item => item.id && item.name)
+        : [];
+      const modules = Array.isArray(status?.modules)
+        ? status.modules.slice(0, 30).map(item => ({
+            kind: String(item?.kind || ""),
+            enabled: item?.enabled === true,
+            state: typeof item?.state === "string" ? item.state : null
+          })).filter(item => item.kind)
+        : [];
+      const tools = Array.isArray(status?.tools)
+        ? status.tools.slice(0, 50).map(item => ({
+            name: String(item?.name || ""),
+            description: String(item?.description || "").slice(0, 500),
+            domain: typeof item?.domain === "string" ? item.domain : null,
+            tags: Array.isArray(item?.tags)
+              ? item.tags.filter(value => typeof value === "string").slice(0, 20)
+              : [],
+            requiredPermissions: Array.isArray(item?.requiredPermissions)
+              ? item.requiredPermissions.filter(value => typeof value === "string").slice(0, 12)
+              : []
+          })).filter(item => item.name)
+        : [];
+
+      capabilitySnapshot = {
+        source: "authenticated_genesis_status",
+        retrievedAt: new Date().toISOString(),
+        defaultModel: typeof status?.defaultModel === "string" ? status.defaultModel : null,
+        defaultThinkingMode: typeof status?.defaultThinkingMode === "string" ? status.defaultThinkingMode : null,
+        modules,
+        capabilities,
+        tools
+      };
+      capabilitySnapshotFetchedAt = now;
+      return capabilitySnapshot;
+    } catch (error) {
+      if (process.env.NODE_ENV !== "test") {
+        console.warn("Zed could not refresh GENESIS capability awareness:", error.message);
+      }
+      return capabilitySnapshot;
+    }
+  }
+
   return {
     async dispatch({
       prompt,
@@ -30,12 +104,24 @@ export function createGenesisBrainClient({
         throw new Error("A valid signed-in Zed account is required.");
       }
 
+      const liveCapabilitySnapshot = await getCapabilitySnapshot();
+      const capabilityContext = liveCapabilitySnapshot
+        ? [
+            "LIVE GENESIS CAPABILITY REGISTRY (authoritative runtime snapshot).",
+            "Use only capabilities marked available=true; respect each boundary and requiredPermissions.",
+            "A capability marked unavailable or requiring an external tool/permission is not currently executable by Zed unless the required integration or authorization is explicitly supplied.",
+            JSON.stringify(liveCapabilitySnapshot)
+          ].join("\\n")
+        : "GENESIS capability status could not be refreshed; rely only on capabilities actually available inside the current brain dispatch and do not assume host integrations are connected.";
+      const enrichedPrompt = `${fullPrompt}\\n\\n${capabilityContext}`.slice(0, 120_000);
+
       const payload = {
-        intent: fullPrompt.slice(0, 12_000),
+        intent: enrichedPrompt.slice(0, 12_000),
         payload: {
           source: "zed",
           userRequest: String(userRequest || "").slice(0, 16_000),
-          zedFullPrompt: fullPrompt.slice(0, 120_000),
+          zedFullPrompt: enrichedPrompt,
+          genesisCapabilityContext: liveCapabilitySnapshot,
           ...payloadOverrides
         },
         role: "operator",

@@ -1656,7 +1656,7 @@ function setupAuthButtons() {
       if (!phoneConfirmation) {
         throw new Error("Request a verification code first.");
       }
-      if (!/^\\d{6}$/.test(code)) {
+      if (!/^\d{6}$/.test(code)) {
         throw new Error("Enter the 6-digit code sent to your phone.");
       }
       phoneVerify.disabled = true;
@@ -1681,9 +1681,9 @@ function setupAuthButtons() {
   });
 }
 function normalizePhoneNumber(value) {
-  let phone = String(value || "").trim().replace(/[\\s().-]/g, "");
+  let phone = String(value || "").trim().replace(/[\s().-]/g, "");
   if (phone.startsWith("00")) phone = "+" + phone.slice(2);
-  if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) return null;
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) return null;
   return phone;
 }
 

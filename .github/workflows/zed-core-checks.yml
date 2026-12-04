@@ -13,11 +13,17 @@ on:
       - ace-reliability-fixes
       - main
       - zed-reliability-fixes-20261128
+      - zed-redesign-stage-6-verification
   pull_request:
     branches:
       - main
       - zed-login-experience
       - zed-chatgpt-inspired-refinement
+      - zed-redesign-stage-2-layout
+      - zed-redesign-stage-3-chat
+      - zed-redesign-stage-4-voice
+      - zed-redesign-stage-5-mobile
+      - zed-redesign-stage-6-verification
 
 jobs:
   syntax:

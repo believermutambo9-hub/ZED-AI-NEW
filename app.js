@@ -392,7 +392,7 @@ function createAuthScreen() {
           <button id="emailSignup" class="zed-auth-button" type="button">Create account</button>
         </div>
         <div class="zed-auth-divider">or continue with phone</div>
-        <input id="phoneInput" class="zed-auth-input" type="tel" placeholder="+260 97 123 4567" aria-label="Phone number with country code" autocomplete="tel" inputmode="tel">
+        <input id="phoneInput" class="zed-auth-input" type="tel" placeholder="097 123 4567 or +260 97 123 4567" aria-label="Phone number with country code" autocomplete="tel" inputmode="tel">
         <button id="phoneLogin" class="zed-auth-button" type="button">Continue with phone</button>
         <div id="phoneCodeStage" class="zed-auth-phone-code" hidden>
           <input id="phoneCodeInput" class="zed-auth-input" type="text" placeholder="6-digit verification code" aria-label="SMS verification code" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
@@ -1683,6 +1683,16 @@ function setupAuthButtons() {
 function normalizePhoneNumber(value) {
   let phone = String(value || "").trim().replace(/[\s().-]/g, "");
   if (phone.startsWith("00")) phone = "+" + phone.slice(2);
+  if (!phone.startsWith("+")) {
+    const localDigits = phone.replace(/\D/g, "");
+    if (localDigits.length === 10 && localDigits.startsWith("0")) {
+      phone = "+260" + localDigits.slice(1);
+    } else if (localDigits.length === 9) {
+      phone = "+260" + localDigits;
+    } else {
+      return null;
+    }
+  }
   if (!/^\+[1-9]\d{7,14}$/.test(phone)) return null;
   return phone;
 }

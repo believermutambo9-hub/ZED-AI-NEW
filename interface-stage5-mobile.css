@@ -1,0 +1,146 @@
+/* Stage 5 — responsive mobile experience. CSS-only; preserve existing app and navigation behavior. */
+html,body{width:100%;min-width:0;overflow-x:hidden}
+#app.app{width:100%;min-width:0;min-height:100dvh;min-height:100svh}
+.main{width:100%;min-width:0;min-height:0}
+@media(max-width:760px){
+  #sidebar.sidebar{
+    position:fixed!important;
+    inset:0 auto 0 0!important;
+    z-index:120!important;
+    width:min(320px,88vw)!important;
+    min-width:0!important;
+    height:100dvh!important;
+    height:100svh!important;
+    max-height:100dvh!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    overscroll-behavior:contain!important;
+    padding:calc(14px + env(safe-area-inset-top)) 13px max(14px,env(safe-area-inset-bottom))!important;
+    border-right:1px solid #39443d!important;
+    border-radius:0 18px 18px 0!important;
+    background:#191d1a!important;
+    transform:translate3d(-105%,0,0)!important;
+    visibility:hidden;
+    pointer-events:none;
+    transition:transform .24s ease,visibility .24s ease!important;
+  }
+  #sidebar.sidebar.open{
+    transform:translate3d(0,0,0)!important;
+    visibility:visible;
+    pointer-events:auto;
+  }
+  #zedMenuBackdrop{
+    position:fixed!important;
+    inset:0!important;
+    z-index:110!important;
+    background:rgba(0,0,0,.58)!important;
+    backdrop-filter:blur(3px);
+    -webkit-backdrop-filter:blur(3px);
+    touch-action:pan-y;
+  }
+  #menuBtn{position:relative;z-index:130!important;min-width:42px!important;min-height:42px!important;touch-action:manipulation}
+  .topbar{
+    min-height:56px!important;
+    height:56px!important;
+    padding-left:max(12px,env(safe-area-inset-left))!important;
+    padding-right:max(12px,env(safe-area-inset-right))!important;
+    gap:8px!important;
+  }
+  .topbar-left{min-width:0!important;gap:9px!important}
+  .brand{min-width:0!important;gap:8px!important}
+  .brand-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .topbar-right{gap:6px!important;min-width:0}
+  .upgrade-btn{max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chat-area{width:100%!important;min-width:0!important;min-height:0!important}
+  .welcome{
+    width:100%!important;
+    min-height:0!important;
+    padding:clamp(24px,6vh,48px) 17px 22px!important;
+  }
+  .welcome h1{max-width:100%;font-size:clamp(27px,7vw,34px)!important;line-height:1.12!important}
+  .welcome p{max-width:34em!important;font-size:13px!important}
+  .welcome-actions{width:100%!important;grid-template-columns:minmax(0,1fr)!important}
+  .welcome-actions button{width:100%;min-width:0;min-height:48px!important;text-align:left}
+  .messages{
+    width:100%!important;
+    max-width:100%!important;
+    min-width:0!important;
+    padding:18px max(13px,env(safe-area-inset-right)) 28px max(13px,env(safe-area-inset-left))!important;
+    overflow-x:hidden!important;
+    overscroll-behavior-y:contain!important;
+  }
+  .message{width:100%;min-width:0;gap:8px!important;margin-bottom:22px!important}
+  .message-content,.message-assistant .message-content,.message-user .message-content{
+    min-width:0!important;
+    max-width:100%!important;
+    overflow-wrap:anywhere!important;
+    word-break:normal!important;
+    font-size:14px!important;
+    line-height:1.7!important;
+  }
+  .message-assistant pre,.message-assistant .message-content table{
+    max-width:100%!important;
+    overflow-x:auto!important;
+    -webkit-overflow-scrolling:touch!important;
+  }
+  .message-uploaded-image{max-width:100%!important;height:auto!important}
+  .composer-container{
+    position:sticky!important;
+    bottom:0!important;
+    z-index:20!important;
+    width:100%!important;
+    max-width:100%!important;
+    padding:8px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))!important;
+    background:linear-gradient(180deg,rgba(21,22,23,.88),#151617 30%)!important;
+  }
+  .composer{width:100%;min-width:0;min-height:58px!important;gap:4px!important;padding:6px!important}
+  .composer textarea,#messageInput{
+    min-width:0!important;
+    min-height:42px!important;
+    max-height: min(30dvh,180px)!important;
+    padding:10px 5px!important;
+    font-size:16px!important;
+    line-height:1.45!important;
+  }
+  .composer-btn{
+    flex:0 0 40px!important;
+    width:40px!important;
+    min-width:40px!important;
+    height:40px!important;
+    min-height:40px!important;
+    touch-action:manipulation;
+  }
+  .send-btn{flex-basis:42px!important;width:42px!important;min-width:42px!important;height:42px!important}
+  .composer-note{padding:7px 4px 0!important;font-size:10px!important;line-height:1.35!important}
+  .selected-file-chip,.attach-menu{max-width:calc(100vw - 24px)!important}
+  .zed-feature-panel{padding-top:calc(16px + env(safe-area-inset-top))!important}
+}
+@media(max-width:420px){
+  .topbar-right .upgrade-btn{display:none!important}
+  .topbar-right{gap:5px!important}
+  .messages{padding-left:12px!important;padding-right:12px!important}
+  .message-user .message-content{max-width:92%!important}
+  .composer{gap:2px!important}
+  .composer-btn{flex-basis:36px!important;width:36px!important;min-width:36px!important;height:38px!important;min-height:38px!important}
+  .send-btn{flex-basis:40px!important;width:40px!important;min-width:40px!important;height:40px!important}
+  .composer textarea,#messageInput{padding-left:3px!important;padding-right:3px!important}
+}
+@media(max-width:360px){
+  .topbar{padding-left:8px!important;padding-right:8px!important}
+  .topbar-left{gap:6px!important}
+  .menu-btn{width:38px!important;min-width:38px!important;min-height:38px!important}
+  .brand-logo{width:23px!important;height:23px!important}
+  .brand-name{font-size:13px!important}
+  .composer-btn{flex-basis:33px!important;width:33px!important;min-width:33px!important;height:36px!important}
+  .send-btn{flex-basis:38px!important;width:38px!important;min-width:38px!important;height:38px!important}
+}
+@media(orientation:landscape) and (max-height:500px) and (max-width:900px){
+  .welcome{padding-top:14px!important;padding-bottom:14px!important}
+  .welcome-logo{width:38px!important;height:38px!important;margin-bottom:9px!important}
+  .welcome-actions{margin-top:12px!important}
+  .welcome-actions button{min-height:40px!important}
+  .zed-voice-stage{padding-top:12px!important;padding-bottom:8px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  #sidebar.sidebar{transition:none!important}
+}

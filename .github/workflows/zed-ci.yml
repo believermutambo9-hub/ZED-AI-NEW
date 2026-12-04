@@ -7,6 +7,11 @@ on:
       - zed-chatgpt-inspired-refinement
       - football-hub-hardening-20261127
       - zed-reliability-fixes-20261128
+      - zed-redesign-stage-2-layout
+      - zed-redesign-stage-3-chat
+      - zed-redesign-stage-4-voice
+      - zed-redesign-stage-5-mobile
+      - zed-redesign-stage-6-verification
   push:
     branches:
       - zed-online-brain-staging
@@ -15,6 +20,7 @@ on:
       - 'fix/**'
       - 'feature/**'
       - zed-genesis-brain-connect-20261201
+      - zed-redesign-stage-6-verification
 
 permissions:
   contents: read

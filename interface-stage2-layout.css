@@ -1,0 +1,189 @@
+/* Zed Stage 2 — main workspace and navigation layout polish.
+   CSS-only layer. Keep existing markup, event hooks, and application behavior intact. */
+
+:root {
+  --z-layout-sidebar: 272px;
+  --z-layout-divider: #303532;
+  --z-layout-focus: rgba(143, 224, 176, .14);
+}
+
+/* Keep the navigation readable when conversation history grows. */
+#sidebar.sidebar {
+  width: var(--z-layout-sidebar) !important;
+  min-width: var(--z-layout-sidebar) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #3c4840 transparent;
+  scrollbar-gutter: stable;
+}
+
+#sidebar.sidebar::-webkit-scrollbar { width: 6px; }
+#sidebar.sidebar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #3c4840;
+}
+#sidebar.sidebar::-webkit-scrollbar-track { background: transparent; }
+
+.sidebar-brand-row,
+.sidebar-search-wrap,
+.sidebar-group-label,
+.sidebar-tools-section,
+.favorites-section,
+.recent-section,
+.sidebar-bottom {
+  flex-shrink: 0;
+}
+
+.sidebar-brand-row {
+  padding-bottom: 14px !important;
+}
+
+.sidebar-search-wrap {
+  padding-bottom: 17px !important;
+}
+
+.sidebar-group-label,
+.sidebar-section-heading {
+  line-height: 1.35 !important;
+}
+
+.primary-nav {
+  gap: 5px !important;
+}
+
+.nav-item {
+  min-height: 43px !important;
+  padding: 6px 10px !important;
+  border-radius: 10px !important;
+}
+
+.nav-item:focus-visible,
+.sidebar-item:focus-visible,
+.recent-chat:focus-visible,
+.see-all-chats:focus-visible {
+  outline: 2px solid var(--z4-accent) !important;
+  outline-offset: 2px !important;
+}
+
+.nav-item.is-active,
+.nav-item[aria-current="page"] {
+  box-shadow: inset 3px 0 0 var(--z4-accent) !important;
+}
+
+.nav-icon {
+  width: 30px !important;
+  height: 30px !important;
+}
+
+.favorites-section,
+.recent-section,
+.sidebar-tools-section {
+  margin-top: 2px !important;
+}
+
+.favorite-chats,
+.recent-chats {
+  min-width: 0 !important;
+}
+
+.recent-chat {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.sidebar-bottom {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 3 !important;
+  margin-top: auto !important;
+  padding: 12px 0 max(5px, env(safe-area-inset-bottom)) !important;
+  background: #191b1b !important;
+  border-top: 1px solid var(--z-layout-divider) !important;
+}
+
+.sidebar-bottom-group {
+  margin-bottom: 3px !important;
+}
+
+.sidebar-item {
+  min-height: 39px !important;
+}
+
+/* Give the main workspace a consistent, quiet header without changing controls. */
+.main {
+  min-width: 0 !important;
+  width: 0 !important;
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.topbar {
+  flex: 0 0 62px !important;
+  min-width: 0 !important;
+  gap: 12px !important;
+}
+
+.topbar-left {
+  min-width: 0 !important;
+}
+
+.brand {
+  min-width: 0 !important;
+}
+
+.brand-name {
+  white-space: nowrap !important;
+}
+
+.theme-toggle,
+.profile-btn {
+  flex: 0 0 38px !important;
+}
+
+.chat-area {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+/* Keep the mobile drawer sizing aligned with the existing v4 open/close behavior. */
+@media (max-width: 760px) {
+  :root { --z-layout-sidebar: min(310px, 88vw); }
+
+  #sidebar.sidebar {
+    width: var(--z-layout-sidebar) !important;
+    min-width: var(--z-layout-sidebar) !important;
+    max-width: 88vw !important;
+    padding-top: calc(13px + env(safe-area-inset-top)) !important;
+  }
+
+  .sidebar-bottom {
+    padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
+  }
+
+  .topbar {
+    flex-basis: 56px !important;
+  }
+
+  .topbar-left {
+    gap: 9px !important;
+  }
+
+  .upgrade-btn {
+    max-width: 88px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .topbar { padding-left: 10px !important; padding-right: 10px !important; }
+  .topbar-left { gap: 7px !important; }
+}

@@ -1622,7 +1622,7 @@ function setupAuthButtons() {
       showAuthMessage("");
       const phoneNumber = normalizePhoneNumber(phoneInput?.value || "");
       if (!phoneNumber) {
-        throw new Error("Enter your phone number with its country code, for example +260 97 123 4567.");
+        throw new Error("Enter a valid Zambian number (for example 097 123 4567) or an international number with its country code.");
       }
       phoneLogin.disabled = true;
       resetPhoneRecaptcha();

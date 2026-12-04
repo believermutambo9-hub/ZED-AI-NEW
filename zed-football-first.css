@@ -1,0 +1,116 @@
+/* Zed football-first visual system — isolated redesign branch.
+   Presentation only: existing app.js IDs, events, chat, voice and prediction routes remain intact. */
+:root {
+  --zed-bg:#080d14; --zed-panel:#101923; --zed-panel-2:#131f2b; --zed-line:rgba(155,184,205,.13);
+  --zed-text:#edf4f8; --zed-muted:#8fa1ae; --zed-green:#b8f36b; --zed-cyan:#68d5d0;
+  --zed-gold:#d7bd79; --zed-shadow:0 24px 80px rgba(0,0,0,.28);
+}
+html[data-theme="light"] {
+  --zed-bg:#f1f5f4; --zed-panel:#fff; --zed-panel-2:#f7faf8; --zed-line:rgba(23,52,47,.13);
+  --zed-text:#152722; --zed-muted:#657873; --zed-green:#4f8c25; --zed-cyan:#168f8a;
+  --zed-gold:#9a762c; --zed-shadow:0 24px 70px rgba(30,55,45,.09);
+}
+html,body { background:var(--zed-bg)!important; color:var(--zed-text)!important; }
+body { font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif!important; }
+#app.app { min-height:100dvh; height:100dvh; gap:0; background:var(--zed-bg)!important; }
+.sidebar { background:#0b131c!important; border-right:1px solid var(--zed-line)!important; color:#eaf2f5!important; width:270px!important; min-width:270px!important; padding:22px 15px 16px!important; }
+html[data-theme="light"] .sidebar { background:#e8efec!important; color:var(--zed-text)!important; }
+.sidebar-brand-row { padding:3px 7px 24px!important; }
+.sidebar-brand { color:var(--zed-text)!important; font-size:21px!important; font-weight:800!important; letter-spacing:-.06em; }
+.sidebar-brand-logo { border-radius:12px!important; }
+.sidebar-search-wrap input { background:var(--zed-panel)!important; border:1px solid var(--zed-line)!important; border-radius:10px!important; color:var(--zed-text)!important; }
+.sidebar-group-label,.sidebar-section-heading { color:var(--zed-muted)!important; font-size:9px!important; letter-spacing:.16em!important; font-weight:800!important; }
+.primary-nav { gap:5px!important; }
+.nav-item { min-height:43px!important; border-radius:10px!important; color:var(--zed-text)!important; transition:background .18s ease,border-color .18s ease; }
+.nav-item:hover,.nav-item:focus-visible { background:rgba(184,243,107,.08)!important; outline:1px solid rgba(184,243,107,.17)!important; }
+.nav-item.is-active { background:rgba(184,243,107,.11)!important; color:var(--zed-green)!important; }
+.nav-icon { color:var(--zed-green)!important; }
+.sidebar-item { color:var(--zed-text)!important; border-radius:9px!important; }
+.sidebar-item:hover { background:rgba(184,243,107,.08)!important; }
+.recent-chats,.favorite-chats { color:var(--zed-muted)!important; }
+.main { min-width:0; background:var(--zed-bg)!important; }
+.topbar { min-height:66px!important; background:rgba(8,13,20,.88)!important; border-bottom:1px solid var(--zed-line)!important; padding:0 26px!important; backdrop-filter:blur(18px); }
+html[data-theme="light"] .topbar { background:rgba(241,245,244,.9)!important; }
+.brand-name { color:var(--zed-text)!important; font-weight:800!important; letter-spacing:-.04em; }
+.brand-status { color:var(--zed-muted)!important; }
+.status-dot { background:var(--zed-green)!important; box-shadow:0 0 12px rgba(184,243,107,.7); }
+.theme-toggle,.profile-btn,.menu-btn { border:1px solid var(--zed-line)!important; background:var(--zed-panel)!important; color:var(--zed-text)!important; border-radius:10px!important; }
+.chat-area { width:100%; max-width:1180px!important; padding:clamp(20px,4vw,54px) clamp(18px,5vw,64px) 26px!important; margin:0 auto!important; }
+.welcome.zed-football-home { display:block!important; width:100%; max-width:1040px!important; margin:0 auto!important; padding:8px 0 28px!important; color:var(--zed-text)!important; }
+.zed-home-eyebrow,.zed-home-overline,.zed-section-kicker { color:var(--zed-green); font-size:10px; font-weight:800; letter-spacing:.19em; }
+.zed-home-eyebrow { display:flex; align-items:center; gap:10px; margin-bottom:30px; }
+.zed-live-indicator,.zed-chat-pulse { width:7px;height:7px;border-radius:50%;background:var(--zed-green);box-shadow:0 0 13px rgba(184,243,107,.65);display:inline-block; }
+.zed-home-heading { display:flex; align-items:center; justify-content:space-between; gap:28px; padding:0 0 38px; }
+.zed-home-overline { margin:0 0 12px!important; }
+.zed-home-heading h1 { margin:0!important; color:var(--zed-text)!important; font-size:clamp(36px,5.4vw,66px)!important; line-height:1.02!important; letter-spacing:-.065em!important; font-weight:780!important; }
+.zed-home-heading h1 span { color:var(--zed-green)!important; }
+.zed-home-intro { max-width:620px; margin:18px 0 0!important; color:var(--zed-muted)!important; font-size:15px!important; line-height:1.75!important; }
+.zed-orbit-mark { width:176px;height:176px; flex:0 0 176px; position:relative; display:grid;place-items:center; border-radius:50%; background:radial-gradient(circle,rgba(184,243,107,.12),rgba(104,213,208,.035) 48%,transparent 70%); }
+.zed-orbit-ring { position:absolute; inset:10px; border:1px solid rgba(184,243,107,.28); border-radius:50%; transform:rotate(-28deg) scaleY(.42); }
+.zed-ring-two { inset:26px; border-color:rgba(104,213,208,.35); transform:rotate(42deg) scaleY(.58); }
+.zed-orbit-core { width:68px;height:68px;display:grid;place-items:center;border-radius:21px;background:linear-gradient(145deg,#d2ff91,#77b94d);color:#14200d;font-size:34px;font-weight:900;letter-spacing:-.08em;box-shadow:0 0 44px rgba(184,243,107,.2); }
+.zed-home-section-head { display:flex;justify-content:space-between;align-items:end;gap:16px;padding:24px 0 15px;border-top:1px solid var(--zed-line); }
+.zed-home-section-head h2 { margin:7px 0 0!important;font-size:20px!important;letter-spacing:-.035em;color:var(--zed-text)!important; }
+.zed-section-index { color:var(--zed-muted);font-size:10px;letter-spacing:.14em;font-variant-numeric:tabular-nums; }
+.zed-football-actions { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px; }
+.zed-action-card { position:relative;min-height:220px;padding:19px!important;display:flex!important;flex-direction:column;align-items:flex-start;text-align:left!important;gap:10px;border:1px solid var(--zed-line)!important;border-radius:15px!important;background:linear-gradient(155deg,var(--zed-panel-2),var(--zed-panel))!important;color:var(--zed-text)!important;box-shadow:var(--zed-shadow);transition:transform .18s ease,border-color .18s ease,background .18s ease; }
+.zed-action-card:hover { transform:translateY(-3px);border-color:rgba(184,243,107,.45)!important; }
+.zed-action-primary { background:linear-gradient(145deg,rgba(184,243,107,.13),var(--zed-panel) 68%)!important;border-color:rgba(184,243,107,.3)!important; }
+.zed-action-symbol { width:36px;height:36px;display:grid;place-items:center;border:1px solid rgba(184,243,107,.24);border-radius:11px;color:var(--zed-green);font-size:20px;background:rgba(184,243,107,.07); }
+.zed-action-label { color:var(--zed-muted);font-size:9px;letter-spacing:.17em;font-weight:800; }
+.zed-action-card strong { font-size:17px;font-weight:750;letter-spacing:-.025em; }
+.zed-action-card small { color:var(--zed-muted);font-size:12px;line-height:1.6; }
+.zed-card-cta { display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:auto;padding-top:13px;border-top:1px solid var(--zed-line);color:var(--zed-green);font-size:11px;font-weight:750; }
+.zed-card-cta b { font-size:17px; }
+.zed-home-lower { display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:15px; }
+.zed-evidence-note,.zed-general-chat { display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid var(--zed-line);border-radius:12px;background:var(--zed-panel); }
+.zed-evidence-icon { width:25px;height:25px;display:grid;place-items:center;flex:0 0 25px;border-radius:50%;background:rgba(184,243,107,.12);color:var(--zed-green);font-weight:900; }
+.zed-evidence-note strong,.zed-general-chat strong { display:block;color:var(--zed-text);font-size:12px; }
+.zed-evidence-note p,.zed-general-chat p { margin:5px 0 0!important;color:var(--zed-muted);font-size:11px;line-height:1.55; }
+.zed-general-chat .zed-chat-pulse { margin:8px 0 0 3px;flex:0 0 7px; }
+.zed-home-footer { display:flex;align-items:center;gap:11px;margin-top:27px;color:var(--zed-muted);font-size:9px;font-weight:800;letter-spacing:.17em; }
+.zed-home-footer i { width:3px;height:3px;border-radius:50%;background:var(--zed-green); }
+.composer-container { width:100%;max-width:1000px!important;margin:0 auto!important;padding:10px 24px 18px!important;background:linear-gradient(transparent,var(--zed-bg) 22%)!important; }
+.composer { border:1px solid rgba(143,161,174,.24)!important;border-radius:17px!important;background:var(--zed-panel)!important;box-shadow:0 12px 38px rgba(0,0,0,.2)!important; }
+.composer:focus-within { border-color:rgba(184,243,107,.5)!important;box-shadow:0 0 0 3px rgba(184,243,107,.07)!important; }
+.composer textarea { color:var(--zed-text)!important; }
+.composer textarea::placeholder { color:var(--zed-muted)!important; }
+.composer-btn { color:var(--zed-muted)!important; }
+.send-btn { background:var(--zed-green)!important;color:#17220e!important;border-radius:11px!important; }
+.voice-mode-btn,.voice-input-btn { color:var(--zed-cyan)!important; }
+.composer-note { color:var(--zed-muted)!important; }
+.messages { color:var(--zed-text)!important; }
+.attach-menu { background:var(--zed-panel)!important;border:1px solid var(--zed-line)!important; }
+.mobile-scrim { background:rgba(0,0,0,.62)!important;backdrop-filter:blur(3px); }
+@media(max-width:900px) {
+  .zed-orbit-mark { width:132px;height:132px;flex-basis:132px; }
+  .zed-football-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .zed-action-card:last-child { grid-column:1/-1;min-height:185px; }
+}
+@media(max-width:700px) {
+  .sidebar { width:min(86vw,310px)!important;min-width:min(86vw,310px)!important; }
+  .topbar { min-height:58px!important;padding:0 14px!important; }
+  .chat-area { padding:22px 17px 14px!important; }
+  .welcome.zed-football-home { padding-top:4px!important; }
+  .zed-home-eyebrow { margin-bottom:22px; }
+  .zed-home-heading { padding-bottom:26px; }
+  .zed-home-heading h1 { font-size:clamp(34px,10vw,48px)!important; }
+  .zed-home-intro { font-size:13px!important; }
+  .zed-orbit-mark { width:74px;height:74px;flex-basis:74px; }
+  .zed-orbit-ring { inset:5px; }
+  .zed-ring-two { inset:12px; }
+  .zed-orbit-core { width:39px;height:39px;border-radius:12px;font-size:21px; }
+  .zed-football-actions { grid-template-columns:1fr;gap:10px; }
+  .zed-action-card,.zed-action-card:last-child { min-height:174px;grid-column:auto;padding:16px!important; }
+  .zed-home-lower { grid-template-columns:1fr; }
+  .zed-home-section-head h2 { font-size:18px!important; }
+  .composer-container { padding:8px 12px 12px!important; }
+}
+@media(max-width:390px) {
+  .zed-orbit-mark { display:none; }
+  .zed-home-footer { gap:7px;font-size:8px;letter-spacing:.12em; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .zed-action-card { transition:none!important; }
+  .zed-action-card:hover { transform:none; }
+}

@@ -100,3 +100,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @media (prefers-reduced-motion: reduce) {
   .nav-item, .sidebar-item, .recent-chat, .welcome-actions button { transition: none !important; }
 }
+
+/* Preserve readable contrast when the existing light-theme toggle is selected. */
+html[data-theme='light'] #sidebar.sidebar { background: #f7faf7 !important; border-right-color: rgba(35, 65, 45, .12) !important; }
+html[data-theme='light'] .sidebar-search-wrap input, html[data-theme='light'] #chatSearchInput { background: #edf2ee !important; color: #26332b !important; }
+html[data-theme='light'] .sidebar-group-label, html[data-theme='light'] .sidebar-section-heading { color: #65766b !important; }
+html[data-theme='light'] .nav-item:hover, html[data-theme='light'] .sidebar-item:hover, html[data-theme='light'] .recent-chat:hover, html[data-theme='light'] .see-all-chats:hover { background: rgba(52, 139, 82, .09) !important; color: #24352a !important; }
+html[data-theme='light'] .nav-item.is-active, html[data-theme='light'] .nav-item[aria-current='page'], html[data-theme='light'] .recent-chat.active { background: rgba(69, 164, 103, .12) !important; color: #245b3a !important; }
+html[data-theme='light'] .sidebar-bottom { background: #f7faf7 !important; }
+html[data-theme='light'] .topbar { background: rgba(248, 251, 248, .9) !important; border-bottom-color: rgba(35, 65, 45, .12) !important; }
+html[data-theme='light'] .welcome p { color: #65736a !important; }
+html[data-theme='light'] .welcome-actions button { background: #ffffff !important; color: #29372e !important; border-color: rgba(35, 65, 45, .14) !important; }
+html[data-theme='light'] .welcome-actions button:hover { background: #f0f7f2 !important; }
+html[data-theme='light'] .message-user .message-content { background: #e8f3eb !important; color: #24352a !important; border-color: rgba(52, 139, 82, .18) !important; }
+html[data-theme='light'] .message-assistant .message-content { color: #27332b !important; }
+html[data-theme='light'] .composer { background: #ffffff !important; border-color: rgba(35, 65, 45, .18) !important; }
+html[data-theme='light'] .composer textarea, html[data-theme='light'] #messageInput { color: #27332b !important; }
+html[data-theme='light'] .send-btn { color: #102719 !important; }

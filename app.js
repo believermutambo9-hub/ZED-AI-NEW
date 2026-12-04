@@ -16,6 +16,17 @@ let signOut = null;
 let updateProfile = null;
 let sendEmailVerification = null;
 let sendPasswordResetEmail = null;
+let RecaptchaVerifier = null;
+let signInWithPhoneNumber = null;
+let phoneInput = null;
+let phoneCodeInput = null;
+let phoneLogin = null;
+let phoneVerify = null;
+let phoneChangeNumber = null;
+let phoneCodeStage = null;
+let phoneRecaptchaContainer = null;
+let phoneConfirmation = null;
+let phoneRecaptchaVerifier = null;
 async function initializeFirebase() {
   const firebaseAppModule = await import(
     "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js"
@@ -50,6 +61,8 @@ async function initializeFirebase() {
   updateProfile = firebaseAuthModule.updateProfile;
   sendEmailVerification = firebaseAuthModule.sendEmailVerification;
   sendPasswordResetEmail = firebaseAuthModule.sendPasswordResetEmail;
+  RecaptchaVerifier = firebaseAuthModule.RecaptchaVerifier;
+  signInWithPhoneNumber = firebaseAuthModule.signInWithPhoneNumber;
 }
 // ============================================================
 // STATE
@@ -318,6 +331,9 @@ function createAuthScreen() {
       }
       #zedAuthScreen .zed-auth-subtitle {margin:12px 0 0;color:var(--auth-muted);font-size:14px;line-height:1.6}
       #zedAuthScreen .zed-auth-form {display:grid;gap:12px}
+      #zedAuthScreen .zed-auth-form [hidden] {display:none!important}
+      #zedAuthScreen .zed-auth-phone-code {display:grid;gap:12px}
+      #zedAuthScreen #phoneRecaptcha {min-height:0}
       #zedAuthScreen .zed-auth-input {
         width:100%;height:50px;padding:0 15px;border:1px solid rgba(181,205,244,.17);
         border-radius:13px;outline:none;background:rgba(3,10,20,.42);color:#f5f8ff;
@@ -375,6 +391,17 @@ function createAuthScreen() {
           <button id="emailLogin" class="zed-auth-button" type="button">Log in</button>
           <button id="emailSignup" class="zed-auth-button" type="button">Create account</button>
         </div>
+        <div class="zed-auth-divider">or continue with phone</div>
+        <input id="phoneInput" class="zed-auth-input" type="tel" placeholder="+260 97 123 4567" aria-label="Phone number with country code" autocomplete="tel" inputmode="tel">
+        <button id="phoneLogin" class="zed-auth-button" type="button">Continue with phone</button>
+        <div id="phoneCodeStage" class="zed-auth-phone-code" hidden>
+          <input id="phoneCodeInput" class="zed-auth-input" type="text" placeholder="6-digit verification code" aria-label="SMS verification code" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
+          <div class="zed-auth-actions">
+            <button id="phoneVerify" class="zed-auth-button" type="button">Verify code</button>
+            <button id="phoneChangeNumber" class="zed-auth-button" type="button">Change number</button>
+          </div>
+        </div>
+        <div id="phoneRecaptcha" aria-hidden="true"></div>
         <div id="authMessage" role="status" aria-live="polite"></div>
       </div>
       <p class="zed-auth-footnote">Secure sign-in · Your account stays yours</p>
@@ -388,6 +415,13 @@ function createAuthScreen() {
   emailInput = document.getElementById("emailInput");
   passwordInput = document.getElementById("passwordInput");
   authMessage = document.getElementById("authMessage");
+  phoneInput = document.getElementById("phoneInput");
+  phoneCodeInput = document.getElementById("phoneCodeInput");
+  phoneLogin = document.getElementById("phoneLogin");
+  phoneVerify = document.getElementById("phoneVerify");
+  phoneChangeNumber = document.getElementById("phoneChangeNumber");
+  phoneCodeStage = document.getElementById("phoneCodeStage");
+  phoneRecaptchaContainer = document.getElementById("phoneRecaptcha");
 
   // Native haptics are optional: supported Android browsers may vibrate;
   // iOS Safari does not expose the Vibration API, so visual motion remains primary.
@@ -1582,7 +1616,98 @@ function setupAuthButtons() {
       }
     }
   );
+
+  phoneLogin?.addEventListener("click", async () => {
+    try {
+      showAuthMessage("");
+      const phoneNumber = normalizePhoneNumber(phoneInput?.value || "");
+      if (!phoneNumber) {
+        throw new Error("Enter your phone number with its country code, for example +260 97 123 4567.");
+      }
+      phoneLogin.disabled = true;
+      resetPhoneRecaptcha();
+      phoneRecaptchaVerifier = new RecaptchaVerifier(firebaseAuth, phoneRecaptchaContainer, {
+        size: "invisible",
+        callback: () => {}
+      });
+      phoneConfirmation = await signInWithPhoneNumber(
+        firebaseAuth,
+        phoneNumber,
+        phoneRecaptchaVerifier
+      );
+      phoneInput.disabled = true;
+      phoneLogin.hidden = true;
+      phoneCodeStage.hidden = false;
+      phoneCodeInput?.focus();
+      showAuthMessage("A verification code has been sent by SMS. Enter it below to sign in.");
+    } catch (error) {
+      console.error("Phone sign-in error:", error);
+      resetPhoneRecaptcha();
+      showAuthMessage(getPhoneAuthErrorMessage(error));
+    } finally {
+      phoneLogin.disabled = false;
+    }
+  });
+
+  phoneVerify?.addEventListener("click", async () => {
+    try {
+      showAuthMessage("");
+      const code = String(phoneCodeInput?.value || "").trim();
+      if (!phoneConfirmation) {
+        throw new Error("Request a verification code first.");
+      }
+      if (!/^\\d{6}$/.test(code)) {
+        throw new Error("Enter the 6-digit code sent to your phone.");
+      }
+      phoneVerify.disabled = true;
+      await phoneConfirmation.confirm(code);
+    } catch (error) {
+      console.error("Phone verification error:", error);
+      showAuthMessage(getPhoneAuthErrorMessage(error));
+    } finally {
+      phoneVerify.disabled = false;
+    }
+  });
+
+  phoneChangeNumber?.addEventListener("click", () => {
+    phoneConfirmation = null;
+    if (phoneCodeInput) phoneCodeInput.value = "";
+    if (phoneInput) phoneInput.disabled = false;
+    if (phoneLogin) phoneLogin.hidden = false;
+    if (phoneCodeStage) phoneCodeStage.hidden = true;
+    resetPhoneRecaptcha();
+    showAuthMessage("");
+    phoneInput?.focus();
+  });
 }
+function normalizePhoneNumber(value) {
+  let phone = String(value || "").trim().replace(/[\\s().-]/g, "");
+  if (phone.startsWith("00")) phone = "+" + phone.slice(2);
+  if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) return null;
+  return phone;
+}
+
+function resetPhoneRecaptcha() {
+  if (phoneRecaptchaVerifier) {
+    try { phoneRecaptchaVerifier.clear(); } catch {}
+    phoneRecaptchaVerifier = null;
+  }
+  phoneRecaptchaContainer?.replaceChildren();
+}
+
+function getPhoneAuthErrorMessage(error) {
+  const messages = {
+    "auth/invalid-phone-number": "That phone number is not valid. Include the country code, for example +260.",
+    "auth/too-many-requests": "Too many attempts. Please wait before requesting another code.",
+    "auth/quota-exceeded": "SMS verification has reached its current limit. Please try again later.",
+    "auth/operation-not-allowed": "Phone sign-in is not enabled for Zed yet.",
+    "auth/captcha-check-failed": "The security check could not be completed. Please try again.",
+    "auth/invalid-verification-code": "That verification code is incorrect. Check the SMS and try again.",
+    "auth/code-expired": "That verification code has expired. Request a new one."
+  };
+  return messages[error?.code] || error?.message || "Phone sign-in could not be completed. Please try again.";
+}
+
 // ============================================================
 // HELPERS
 // ============================================================

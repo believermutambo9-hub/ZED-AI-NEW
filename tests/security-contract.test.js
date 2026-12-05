@@ -905,7 +905,7 @@ test("news search resolves aggregator redirects before enforcing article-level p
   assert.ok(webSearchModule.includes("if (newsRequest) {"));
   assert.ok(webSearchModule.includes("allResults = await resolveNewsAggregatorResults(allResults)"));
   assert.ok(webSearchModule.includes("deduplicateResults("));
-  assert.ok(webSearchModule.includes("allResults = allResults.filter(result => isDirectArticleUrl(result.url))"));
+  assert.ok(webSearchModule.includes("isDirectArticleUrl(result.url) && !isGenericNewsLandingPage(result)"));
 });
 
 test("GENESIS owns football predictions and receives evidence rather than legacy forecasts", () => {

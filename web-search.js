@@ -442,6 +442,15 @@ function daysSince(date) {
     (1000 * 60 * 60 * 24);
 }
 
+// Latest-news results need an absolute date extracted from the publisher page.
+// Search-provider dates and indexed timestamps alone are not sufficient.
+export function isRecentPublisherDatedArticle(result = {}, now = new Date(), maxAgeDays = 7) {
+  const publisherDate = parsePublishedDate(result?.verification?.pagePublishedAt || "");
+  if (!publisherDate) return false;
+  const ageDays = (now.getTime() - publisherDate.getTime()) / (1000 * 60 * 60 * 24);
+  return ageDays >= 0 && ageDays <= maxAgeDays;
+}
+
 function tokenizeForSimilarity(text = "") {
   return new Set(
     cleanText(text)
@@ -1389,7 +1398,8 @@ export async function searchWeb(
   // instead of filling the requested list with category pages or unchecked links.
   const publishableResults = newsRequest
     ? uniqueVerifiedResults.filter(result =>
-        result.verification?.status === "page_retrieved_headline_matched"
+        result.verification?.status === "page_retrieved_headline_matched" &&
+        (!recentRequest || isRecentPublisherDatedArticle(result))
       )
     : uniqueVerifiedResults;
 

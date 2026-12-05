@@ -135,6 +135,22 @@ test("retrieved publisher text and matching headline are labelled accurately", a
   assert.match(verification.articleText, /Scientists report/);
 });
 
+test("a fetched page with too little readable text is not marked as unavailable", async () => {
+  const html = `<html><head><title>Short publisher story</title></head>
+    <body><article><p>Only a short excerpt.</p></article></body></html>`;
+  const results = await verifyArticlePages([{
+    title: "Short publisher story",
+    url: "https://publisher.example/short-story"
+  }], {
+    resolveHost: async () => ({ address: "1.1.1.1", family: 4 }),
+    requestPage: async url => ({ status: 200, html, finalUrl: url.href })
+  });
+  assert.equal(results[0].verification.status, "page_retrieved_insufficient_text");
+  assert.equal(results[0].verification.pageRetrieved, true);
+  assert.equal(results[0].verification.readableTextAvailable, false);
+  assert.equal(results[0].verification.headlineMatched, true);
+});
+
 test("publisher headline mismatches and unsafe redirects never receive a matched status", async () => {
   const html = `<html><head><title>Unrelated publisher story</title></head>
     <body><article><p>${"An unrelated article with enough readable text for extraction. ".repeat(8)}</p></article></body></html>`;

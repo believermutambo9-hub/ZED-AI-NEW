@@ -4,6 +4,7 @@ import {
   getFootballProviderStatus,
   normalizeEspnEvents,
   normalizeFootballDataMatches,
+  resolveFootballDataToken,
 } from "../features/football-providers.js";
 
 test("provider registry contains only the approved ESPN and football-data.org feeds", () => {
@@ -51,3 +52,22 @@ test("drops malformed provider records", () => {
   assert.deepEqual(normalizeFootballDataMatches({ matches: [{ id: 1 }] }), []);
 });
 
+
+test("Football-data.org recognises both the canonical and existing Render credential names", () => {
+  const originalCanonical = process.env.FOOTBALL_DATA_API_TOKEN;
+  const originalRenderName = process.env.FOOTBALLDATA_IO_API_KEY;
+  try {
+    delete process.env.FOOTBALL_DATA_API_TOKEN;
+    process.env.FOOTBALLDATA_IO_API_KEY = "render-name-test-token";
+    assert.equal(resolveFootballDataToken(), "render-name-test-token");
+    assert.equal(getFootballProviderStatus().find(item => item.id === "football-data.org").configured, true);
+
+    process.env.FOOTBALL_DATA_API_TOKEN = "canonical-test-token";
+    assert.equal(resolveFootballDataToken(), "canonical-test-token");
+  } finally {
+    if (originalCanonical === undefined) delete process.env.FOOTBALL_DATA_API_TOKEN;
+    else process.env.FOOTBALL_DATA_API_TOKEN = originalCanonical;
+    if (originalRenderName === undefined) delete process.env.FOOTBALLDATA_IO_API_KEY;
+    else process.env.FOOTBALLDATA_IO_API_KEY = originalRenderName;
+  }
+});

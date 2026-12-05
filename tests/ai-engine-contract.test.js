@@ -201,9 +201,13 @@ test("web search limits slow fallback calls and avoids redundant primary news re
   assert.match(webSearchSource, /DuckDuckGo remains available as a secondary fallback/);
 });
 
-test("source panel clearly distinguishes search links from independently checked article pages", () => {
-  assert.match(appSource, /Sources — article pages not independently checked/);
-  assert.match(appSource, /Display search-result links without implying article-page verification/);
+test("source panel displays publisher-page retrieval status without overstating claim verification", () => {
+  assert.match(appSource, /Sources — publisher pages checked where possible/);
+  assert.match(appSource, /page_retrieved_headline_matched/);
+  assert.match(appSource, /claims not independently corroborated/);
+  assert.match(webSearchSource, /verifyArticlePages\(finalResults\)/);
+  assert.match(webSearchSource, /Publisher page successfully retrieved/);
+  assert.match(webSearchSource, /Retrieved publisher page excerpt/);
 });
 
 test("current information requires direct article links and separates publication from event dates", async () => {

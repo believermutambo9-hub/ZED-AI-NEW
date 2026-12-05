@@ -66,3 +66,69 @@ test("unsafe and non-HTTPS links are never fetched or labelled as verified", asy
   assert.equal(results[0].verification.pageRetrieved, undefined);
   assert.equal(results[1].verification.pageRetrieved, undefined);
 });
+
+test("retrieved publisher text and matching headline are labelled accurately", async () => {
+  const html = `<html><head>
+    <meta property="og:title" content="New AI research breakthrough">
+    <meta property="article:published_time" content="2026-12-04T09:30:00Z">
+    </head><body><article><p>${"Scientists report a carefully measured research development. ".repeat(8)}</p></article></body></html>`;
+  const results = await verifyArticlePages([{
+    title: "New AI research breakthrough",
+    url: "https://publisher.example/technology/new-ai-research"
+  }], {
+    resolveHost: async () => ({ address: "1.1.1.1", family: 4 }),
+    requestPage: async url => ({ status: 200, html, finalUrl: url.href })
+  });
+  const verification = results[0].verification;
+  assert.equal(verification.status, "page_retrieved_headline_matched");
+  assert.equal(verification.pageRetrieved, true);
+  assert.equal(verification.headlineMatched, true);
+  assert.equal(verification.pageTitle, "New AI research breakthrough");
+  assert.equal(verification.pagePublishedAt, "2026-12-04T09:30:00Z");
+  assert.match(verification.articleText, /Scientists report/);
+});
+
+test("publisher headline mismatches and unsafe redirects never receive a matched status", async () => {
+  const html = `<html><head><title>Unrelated publisher story</title></head>
+    <body><article><p>${"An unrelated article with enough readable text for extraction. ".repeat(8)}</p></article></body></html>`;
+  const mismatch = await verifyArticlePages([{
+    title: "Different technology announcement",
+    url: "https://publisher.example/story"
+  }], {
+    resolveHost: async () => ({ address: "1.1.1.1", family: 4 }),
+    requestPage: async url => ({ status: 200, html, finalUrl: url.href })
+  });
+  assert.equal(mismatch[0].verification.status, "page_retrieved_headline_mismatch");
+  assert.equal(mismatch[0].verification.headlineMatched, false);
+
+  const redirect = await verifyArticlePages([{
+    title: "Internal redirect test",
+    url: "https://publisher.example/story"
+  }], {
+    resolveHost: async () => ({ address: "1.1.1.1", family: 4 }),
+    requestPage: async () => ({ status: 302, location: "http://127.0.0.1/admin" })
+  });
+  assert.equal(redirect[0].verification.status, "page_unavailable");
+  assert.equal(redirect[0].verification.reason, "unsafe_publisher_redirect");
+});
+
+test("article verification never fetches more than five results per search", async () => {
+  let fetched = 0;
+  const results = await verifyArticlePages(Array.from({ length: 7 }, (_, index) => ({
+    title: "Article " + index,
+    url: "https://publisher.example/story-" + index
+  })), {
+    resolveHost: async () => ({ address: "1.1.1.1", family: 4 }),
+    requestPage: async url => {
+      fetched++;
+      return {
+        status: 200,
+        html: `<html><head><title>${url.pathname.slice(1)}</title></head><body><article><p>${"Readable publisher story text. ".repeat(10)}</p></article></body></html>`,
+        finalUrl: url.href
+      };
+    }
+  });
+  assert.equal(fetched, 5);
+  assert.equal(results[5].verification.status, "not_checked_limit");
+  assert.equal(results[6].verification.status, "not_checked_limit");
+});

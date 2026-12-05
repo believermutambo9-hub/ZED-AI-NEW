@@ -1335,6 +1335,7 @@ export async function searchWeb(
   const resultsWithVerification = (newsRequest || recentRequest)
     ? await verifyArticlePages(finalResults)
     : finalResults;
+  const uniqueVerifiedResults = deduplicateResults(resultsWithVerification);
 
   return {
     ok: true,
@@ -1351,7 +1352,7 @@ export async function searchWeb(
     exactTodayResultCount,
     recentFallbackUsed,
     results:
-      resultsWithVerification
+      uniqueVerifiedResults
   };
 }
 

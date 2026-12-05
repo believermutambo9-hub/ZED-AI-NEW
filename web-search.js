@@ -166,19 +166,24 @@ async function resolveNewsAggregatorResults(results = []) {
   return output;
 }
 
-function isGenericNewsLandingPage(result = {}) {
+export function isGenericNewsLandingPage(result = {}) {
   const title = cleanText(result.title || "").toLowerCase()
     .replace(/\s+/g, " ")
     .trim();
   const genericTitles = [
     /^(?:technology|tech)(?:\s*[-:|].*)?$/,
     /^(?:technology|tech) news(?:\s*[-:|].*)?$/,
+    /^the latest news in technology(?:\s*\|.*)?$/,
+    /^technology of business(?:\s*\|.*)?$/,
     /^technology:\s*latest tech news articles today(?:\s*\|.*)?$/,
     /^latest tech news articles today(?:\s*\|.*)?$/,
+    /^a recap of\b/,
+    /^recap:\s*/,
     /^faqs?:\s*/,
     /^frequently asked questions\b/,
     /^journal of .+\|\s*journal\s*\|/,
-    /^.+\|\s*journal\s*\|\s*.+$/
+    /^.+\|\s*journal\s*\|\s*.+$/,
+    /^.+\|\s*(?:latest news|latest tech news|technology)\s*(?:\||$)/
   ];
   return genericTitles.some(pattern => pattern.test(title));
 }
@@ -1379,6 +1384,14 @@ export async function searchWeb(
     ? await verifyArticlePages(finalResults)
     : finalResults;
   const uniqueVerifiedResults = deduplicateResults(resultsWithVerification);
+  // For current-news answers, do not pass unverified candidates to the model.
+  // If fewer pages can be retrieved and headline-matched, Zed must say so
+  // instead of filling the requested list with category pages or unchecked links.
+  const publishableResults = newsRequest
+    ? uniqueVerifiedResults.filter(result =>
+        result.verification?.status === "page_retrieved_headline_matched"
+      )
+    : uniqueVerifiedResults;
 
   return {
     ok: true,
@@ -1391,11 +1404,11 @@ export async function searchWeb(
     providersAvailable: getSearchProviderStatus().filter(item => item.enabled).map(item => item.label),
     providersUsed: [...new Set(finalResults.map(item => item.provider).filter(Boolean))],
     resultCount:
-      finalResults.length,
+      publishableResults.length,
     exactTodayResultCount,
     recentFallbackUsed,
     results:
-      uniqueVerifiedResults
+      publishableResults
   };
 }
 

@@ -89,12 +89,22 @@ export function validateArticleUrl(input) {
   }
 }
 
-async function resolvePublicHost(hostname) {
-  const records = await lookup(hostname, { all: true, verbatim: true });
-  if (!records.length || records.some(record => !isPublicAddress(record.address))) {
-    throw new Error("Host did not resolve exclusively to public addresses");
+async function resolvePublicHost(hostname, timeoutMs = 1800) {
+  let timer;
+  try {
+    const records = await Promise.race([
+      lookup(hostname, { all: true, verbatim: true }),
+      new Promise((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("publisher_dns_timeout")), timeoutMs);
+      })
+    ]);
+    if (!records.length || records.some(record => !isPublicAddress(record.address))) {
+      throw new Error("Host did not resolve exclusively to public addresses");
+    }
+    return records[0];
+  } finally {
+    clearTimeout(timer);
   }
-  return records[0];
 }
 
 function requestHtml(url, address, timeoutMs) {

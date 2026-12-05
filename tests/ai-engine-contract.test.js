@@ -31,6 +31,12 @@ test("Zed is the only public assistant identity across chat, voice and the inter
   assert.doesNotMatch(appSource, /ACE prediction history|ACE Prediction Tracker|using ACE/i);
 });
 
+test("news search rejects generic technology landing pages, journal indexes and FAQ pages", () => {
+  assert.match(webSearchSource, /function isGenericNewsLandingPage\(result = \{\}\)/);
+  assert.match(webSearchSource, /!isGenericNewsLandingPage\(result\)/);
+  assert.match(webSearchSource, /general section pages, journal indexes or FAQ\/reference pages/);
+});
+
 test("Zed's response style avoids decorative asterisks and emphasis markup", () => {
   assert.match(ZED_CORE_INSTRUCTIONS, /do not use asterisks as formatting markers, bullets, emphasis or decoration/i);
   assert.match(ZED_CORE_INSTRUCTIONS, /Do not use bold or italic Markdown/i);

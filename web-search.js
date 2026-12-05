@@ -1390,8 +1390,9 @@ export function formatWebResults(
 
         const source =
           cleanText(
-            result.source ||
-              result.domain ||
+            result.domain ||
+              extractDomain(result.url || "") ||
+              result.source ||
               ""
           );
 

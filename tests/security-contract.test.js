@@ -683,7 +683,9 @@ test("chat API suppresses football source links and validates generic web-source
   const end = server.indexOf("// ============================================================\n// FRONTEND FALLBACK", start);
   const route = server.slice(start, end);
   assert.match(route, /webSources:\s*\(!isFootballRequest \|\| isFootballNews\) && Array\.isArray\(searchData\?\.results\)/);
-  assert.match(route, /const currentInformation = searchData && !isFootballRequest/);
+  assert.match(route, /const currentInformation = searchData && \(!isFootballRequest \|\| isFootballNews\)/);
+  assert.match(route, /const newsIntelligence =\s*searchData && isFootballNews/);
+  assert.match(route, /currentNewsOutputContract/);
   assert.match(route, /const webEvidence = searchData && \(!isFootballRequest \|\| isFootballNews\)/);
   assert.match(route, /For football data and prediction requests, use retrieved web results as supporting evidence/);
   assert.match(route, /const assistantAnswer = isFootballRequest/);

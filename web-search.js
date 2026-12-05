@@ -1333,7 +1333,7 @@ export async function searchWeb(
 
   // Retrieve publisher pages for a small, bounded set of news results.
   // Search-result metadata remains separate from publisher-page evidence.
-  const resultsWithVerification = newsRequest
+  const resultsWithVerification = (newsRequest || recentRequest)
     ? await verifyArticlePages(finalResults)
     : finalResults;
 

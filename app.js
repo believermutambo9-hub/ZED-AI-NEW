@@ -1166,7 +1166,7 @@ function renderSettingsPage(page) {
   if (page === "account") {
     const user = state.firebaseUser;
     const providers = Array.isArray(user?.providerData)
-      ? user.providerData.map(provider => provider.providerId === "google.com" ? "Google" : provider.providerId === "password" ? "Email and password" : provider.providerId).join(", ")
+      ? user.providerData.map(provider => provider.providerId === "google.com" ? "Google" : provider.providerId === "facebook.com" ? "Facebook" : provider.providerId === "password" ? "Email and password" : provider.providerId).join(", ")
       : "Firebase";
     content.innerHTML = `
       <h2 class="settings-section-title">Account</h2>
@@ -3920,6 +3920,3 @@ async function initialize() {
     showAuthMessage(
       "Zed could not connect to the account system."
     );
-  }
-}
-initialize();

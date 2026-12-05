@@ -191,3 +191,14 @@ test("explicit web-search detection recognises natural search and research reque
   assert.match(detector, /browse/);
 });
 
+
+
+test("current information requires direct article links and separates publication from event dates", async () => {
+  const source = await readFile(new URL("../features/current-information.js", import.meta.url), "utf8");
+  assert.match(source, /every news item in the answer MUST include its/);
+  assert.match(source, /actual supplied article URL as a clickable Markdown link/);
+  assert.match(source, /A newly published roundup, recap, or weekly-top-stories page/);
+  assert.match(source, /publication date/);
+  assert.match(source, /date the reported event actually happened/);
+  assert.match(source, /do not imply that it happened today/);
+});

@@ -8,7 +8,12 @@
 // ============================================================
 let firebaseAuth = null;
 let GoogleAuthProvider = null;
+let FacebookAuthProvider = null;
 let signInWithPopup = null;
+let linkWithPopup = null;
+let linkWithCredential = null;
+let pendingFacebookCredential = null;
+let pendingFacebookEmail = null;
 let signInWithEmailAndPassword = null;
 let createUserWithEmailAndPassword = null;
 let onAuthStateChanged = null;
@@ -16,6 +21,18 @@ let signOut = null;
 let updateProfile = null;
 let sendEmailVerification = null;
 let sendPasswordResetEmail = null;
+let RecaptchaVerifier = null;
+let signInWithPhoneNumber = null;
+let phoneInput = null;
+let phoneCodeInput = null;
+let phoneLogin = null;
+let phoneVerify = null;
+let phoneChangeNumber = null;
+let phoneCodeStage = null;
+let phoneRecaptchaContainer = null;
+let phoneConfirmation = null;
+let phoneRecaptchaVerifier = null;
+let facebookLogin = null;
 async function initializeFirebase() {
   const firebaseAppModule = await import(
     "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js"
@@ -37,8 +54,12 @@ async function initializeFirebase() {
     firebaseAuthModule.getAuth(firebaseApp);
   GoogleAuthProvider =
     firebaseAuthModule.GoogleAuthProvider;
+  FacebookAuthProvider =
+    firebaseAuthModule.FacebookAuthProvider;
   signInWithPopup =
     firebaseAuthModule.signInWithPopup;
+  linkWithPopup = firebaseAuthModule.linkWithPopup;
+  linkWithCredential = firebaseAuthModule.linkWithCredential;
   signInWithEmailAndPassword =
     firebaseAuthModule.signInWithEmailAndPassword;
   createUserWithEmailAndPassword =
@@ -50,6 +71,8 @@ async function initializeFirebase() {
   updateProfile = firebaseAuthModule.updateProfile;
   sendEmailVerification = firebaseAuthModule.sendEmailVerification;
   sendPasswordResetEmail = firebaseAuthModule.sendPasswordResetEmail;
+  RecaptchaVerifier = firebaseAuthModule.RecaptchaVerifier;
+  signInWithPhoneNumber = firebaseAuthModule.signInWithPhoneNumber;
 }
 // ============================================================
 // STATE
@@ -318,6 +341,9 @@ function createAuthScreen() {
       }
       #zedAuthScreen .zed-auth-subtitle {margin:12px 0 0;color:var(--auth-muted);font-size:14px;line-height:1.6}
       #zedAuthScreen .zed-auth-form {display:grid;gap:12px}
+      #zedAuthScreen .zed-auth-form [hidden] {display:none!important}
+      #zedAuthScreen .zed-auth-phone-code {display:grid;gap:12px}
+      #zedAuthScreen #phoneRecaptcha {min-height:0}
       #zedAuthScreen .zed-auth-input {
         width:100%;height:50px;padding:0 15px;border:1px solid rgba(181,205,244,.17);
         border-radius:13px;outline:none;background:rgba(3,10,20,.42);color:#f5f8ff;
@@ -333,6 +359,8 @@ function createAuthScreen() {
       #zedAuthScreen .zed-auth-button:active {transform:scale(.985)}
       #zedAuthScreen .zed-auth-button:focus-visible {outline:2px solid #a9ccff;outline-offset:3px}
       #zedAuthScreen .zed-auth-google {display:flex;align-items:center;justify-content:center;gap:11px;border:1px solid rgba(255,255,255,.7);background:#f7f9fc;color:#182235}
+      #zedAuthScreen .zed-auth-facebook {display:flex;align-items:center;justify-content:center;gap:11px;border:1px solid #1877f2;background:#1877f2;color:#fff}
+      #zedAuthScreen .zed-facebook-f {width:21px;height:21px;display:block;flex:0 0 21px;fill:currentColor}
       #zedAuthScreen .zed-google-g {width:21px;height:21px;display:block;flex:0 0 21px}
       #zedAuthScreen .zed-auth-divider {display:flex;align-items:center;gap:13px;color:#7f8da3;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;margin:3px 0}
       #zedAuthScreen .zed-auth-divider::before,#zedAuthScreen .zed-auth-divider::after {content:"";height:1px;flex:1;background:rgba(180,202,237,.15)}
@@ -368,12 +396,28 @@ function createAuthScreen() {
         <button id="googleLogin" class="zed-auth-button zed-auth-google" type="button">
           <svg class="zed-google-g" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12z"/></svg><span>Continue with Google</span>
         </button>
+        <button id="facebookLogin" class="zed-auth-button zed-auth-facebook" type="button">
+          <svg class="zed-facebook-f" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.5 21v-8.2h2.8l.4-3.2h-3.2V7.5c0-.9.3-1.6 1.6-1.6h1.7V3.1c-.3 0-1.4-.1-2.6-.1-2.6 0-4.4 1.6-4.4 4.5v2.1H7v3.2h2.8V21h3.7z"/></svg><span>Continue with Facebook</span>
+        </button>
         <div class="zed-auth-divider">or continue with email</div>
         <input id="emailInput" class="zed-auth-input" type="email" placeholder="Email address" aria-label="Email address" autocomplete="email" inputmode="email">
         <input id="passwordInput" class="zed-auth-input" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
         <div class="zed-auth-actions">
           <button id="emailLogin" class="zed-auth-button" type="button">Log in</button>
           <button id="emailSignup" class="zed-auth-button" type="button">Create account</button>
+        </div>
+        <div id="phoneAuthSection" hidden>
+        <div class="zed-auth-divider">or continue with phone</div>
+        <input id="phoneInput" class="zed-auth-input" type="tel" placeholder="097 123 4567 or +260 97 123 4567" aria-label="Phone number with country code" autocomplete="tel" inputmode="tel">
+        <button id="phoneLogin" class="zed-auth-button" type="button">Continue with phone</button>
+        <div id="phoneCodeStage" class="zed-auth-phone-code" hidden>
+          <input id="phoneCodeInput" class="zed-auth-input" type="text" placeholder="6-digit verification code" aria-label="SMS verification code" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
+          <div class="zed-auth-actions">
+            <button id="phoneVerify" class="zed-auth-button" type="button">Verify code</button>
+            <button id="phoneChangeNumber" class="zed-auth-button" type="button">Change number</button>
+          </div>
+        </div>
+        <div id="phoneRecaptcha" aria-hidden="true"></div>
         </div>
         <div id="authMessage" role="status" aria-live="polite"></div>
       </div>
@@ -383,11 +427,19 @@ function createAuthScreen() {
 
   document.body.appendChild(authScreen);
   googleLogin = document.getElementById("googleLogin");
+  facebookLogin = document.getElementById("facebookLogin");
   emailLogin = document.getElementById("emailLogin");
   emailSignup = document.getElementById("emailSignup");
   emailInput = document.getElementById("emailInput");
   passwordInput = document.getElementById("passwordInput");
   authMessage = document.getElementById("authMessage");
+  phoneInput = document.getElementById("phoneInput");
+  phoneCodeInput = document.getElementById("phoneCodeInput");
+  phoneLogin = document.getElementById("phoneLogin");
+  phoneVerify = document.getElementById("phoneVerify");
+  phoneChangeNumber = document.getElementById("phoneChangeNumber");
+  phoneCodeStage = document.getElementById("phoneCodeStage");
+  phoneRecaptchaContainer = document.getElementById("phoneRecaptcha");
 
   // Native haptics are optional: supported Android browsers may vibrate;
   // iOS Safari does not expose the Vibration API, so visual motion remains primary.
@@ -891,7 +943,7 @@ function renderSettingsPage(page) {
   if (page === "privacy") {
     const user = state.firebaseUser;
     const providers = Array.isArray(user?.providerData)
-      ? user.providerData.map(provider => provider.providerId === "google.com" ? "Google" : provider.providerId === "password" ? "Email and password" : provider.providerId).join(", ")
+      ? user.providerData.map(provider => provider.providerId === "google.com" ? "Google" : provider.providerId === "facebook.com" ? "Facebook" : provider.providerId === "password" ? "Email and password" : provider.providerId).join(", ")
       : "Unknown";
     content.innerHTML = `
       <h2 class="settings-section-title">Privacy &amp; Security</h2>
@@ -1118,7 +1170,7 @@ function renderSettingsPage(page) {
   if (page === "account") {
     const user = state.firebaseUser;
     const providers = Array.isArray(user?.providerData)
-      ? user.providerData.map(provider => provider.providerId === "google.com" ? "Google" : provider.providerId === "password" ? "Email and password" : provider.providerId).join(", ")
+      ? user.providerData.map(provider => provider.providerId === "google.com" ? "Google" : provider.providerId === "facebook.com" ? "Facebook" : provider.providerId === "password" ? "Email and password" : provider.providerId).join(", ")
       : "Firebase";
     content.innerHTML = `
       <h2 class="settings-section-title">Account</h2>
@@ -1136,6 +1188,13 @@ function renderSettingsPage(page) {
         <div class="settings-help">${escapeSettingsText(user?.email || "No email address available")}</div>
         <div class="settings-help" style="margin-top:8px">${user?.emailVerified ? "Email verified" : "Email not verified"} · Sign-in method: ${escapeSettingsText(providers || "Unknown")}</div>
         ${user?.email && !user.emailVerified ? '<button id="zedAccountVerifyEmail" type="button" class="settings-action" style="margin-top:12px">Send verification email</button>' : ""}
+      </div>
+      <div class="settings-group">
+        <div class="settings-label">Connected sign-in methods</div>
+        <div class="settings-help">Connect Facebook to this existing Zed account. Your account ID, chats and projects stay with this account.</div>
+        ${user?.providerData?.some(provider => provider.providerId === "facebook.com")
+          ? '<div class="settings-help" style="margin-top:10px;color:#269b69">Facebook is connected to this account.</div>'
+          : '<button id="zedAccountLinkFacebook" type="button" class="settings-action" style="margin-top:12px">Connect Facebook</button>'}
       </div>
       <div class="settings-group">
         <div class="settings-label">Password</div>
@@ -1170,6 +1229,39 @@ function renderSettingsPage(page) {
         await sendPasswordResetEmail(firebaseAuth, state.firebaseUser.email);
         if (status) status.textContent = "Password-reset email sent. Check your inbox.";
       } catch (error) { if (status) status.textContent = error.message || "Password-reset email could not be sent."; }
+    });
+    content.querySelector("#zedAccountLinkFacebook")?.addEventListener("click", async event => {
+      const button = event.currentTarget;
+      const status = content.querySelector("#zedAccountStatus");
+      try {
+        if (!state.firebaseUser || !linkWithPopup || !FacebookAuthProvider) {
+          throw new Error("Please sign in with Google again before connecting Facebook.");
+        }
+        button.disabled = true;
+        button.textContent = "Connecting Facebook…";
+        if (status) status.textContent = "Complete the Facebook authorization window to connect your accounts.";
+        const provider = new FacebookAuthProvider();
+        const result = await linkWithPopup(state.firebaseUser, provider);
+        state.firebaseUser = result.user;
+        renderSettingsPage("account");
+        const refreshedStatus = content.querySelector("#zedAccountStatus");
+        if (refreshedStatus) refreshedStatus.textContent = "Facebook successfully connected to your existing Zed account.";
+      } catch (error) {
+        console.error("Facebook account linking error:", error);
+        const messages = {
+          "auth/provider-already-linked": "A Facebook account is already connected to this Zed account.",
+          "auth/credential-already-in-use": "That Facebook account is already connected to another Zed account. No accounts were merged.",
+          "auth/popup-blocked": "Your browser blocked the Facebook window. Allow pop-ups for Zed and try again.",
+          "auth/popup-closed-by-user": "Facebook authorization was closed before linking finished.",
+          "auth/account-exists-with-different-credential": "This Facebook login is already registered separately. Sign out of Zed, sign in using Facebook once, then sign out and sign in with Google. Contact support before merging accounts; Zed will not overwrite your existing chats."
+        };
+        if (status) status.textContent = messages[error?.code] || error?.message || "Facebook could not be connected. Your existing account has not been changed.";
+      } finally {
+        if (button?.isConnected) {
+          button.disabled = false;
+          button.textContent = "Connect Facebook";
+        }
+      }
     });
     return;
   }
@@ -1489,10 +1581,34 @@ function setupAuthButtons() {
           true;
         const provider =
           new GoogleAuthProvider();
-        await signInWithPopup(
-          firebaseAuth,
-          provider
-        );
+        const result = await signInWithPopup(firebaseAuth, provider);
+        if (pendingFacebookCredential) {
+          const expectedEmail = String(pendingFacebookEmail || "").trim().toLowerCase();
+          const signedInEmail = String(result.user?.email || "").trim().toLowerCase();
+          if (!expectedEmail || !signedInEmail || expectedEmail !== signedInEmail) {
+            pendingFacebookCredential = null;
+            pendingFacebookEmail = null;
+            await signOut(firebaseAuth);
+            showAuthMessage("That Google account does not match the email on the Facebook account. Please try again with the matching Google account.");
+            return;
+          }
+          try {
+            const linked = await linkWithCredential(result.user, pendingFacebookCredential);
+            state.firebaseUser = linked.user;
+            pendingFacebookCredential = null;
+            pendingFacebookEmail = null;
+            window.alert("Facebook is now connected to your existing Zed account. Your chats and projects remain in place.");
+          } catch (linkError) {
+            console.error("Completing Facebook account link failed:", linkError);
+            if (linkError?.code === "auth/credential-already-in-use") {
+              pendingFacebookCredential = null;
+              pendingFacebookEmail = null;
+              window.alert("This Facebook account is already attached to a different Zed account. No accounts or chats were merged or deleted. Contact support before proceeding.");
+            } else {
+              window.alert("You are signed in with Google, but Facebook could not be linked yet: " + (linkError?.message || "Please try again from Settings → Account."));
+            }
+          }
+        }
       } catch (error) {
         console.error(
           "Google login error:",
@@ -1507,6 +1623,31 @@ function setupAuthButtons() {
       }
     }
   );
+  facebookLogin?.addEventListener("click", async () => {
+    try {
+      showAuthMessage("");
+      facebookLogin.disabled = true;
+      const provider = new FacebookAuthProvider();
+      await signInWithPopup(firebaseAuth, provider);
+    } catch (error) {
+      console.error("Facebook login error:", error);
+      if (error?.code === "auth/account-exists-with-different-credential") {
+        const credential = FacebookAuthProvider?.credentialFromError?.(error);
+        const email = error?.customData?.email || error?.email || "";
+        if (credential && email) {
+          pendingFacebookCredential = credential;
+          pendingFacebookEmail = email;
+          showAuthMessage("This email already has a Zed account. Choose Continue with Google using the same email; Zed will then connect Facebook to that account.");
+        } else {
+          showAuthMessage("This email already has a Zed account. Sign in with the existing Google account, then try connecting Facebook again in Settings → Account.");
+        }
+      } else {
+        showAuthMessage(getSocialAuthErrorMessage(error, "Facebook"));
+      }
+    } finally {
+      facebookLogin.disabled = false;
+    }
+  });
   emailLogin?.addEventListener(
     "click",
     async () => {
@@ -1582,7 +1723,120 @@ function setupAuthButtons() {
       }
     }
   );
+
+  phoneLogin?.addEventListener("click", async () => {
+    try {
+      showAuthMessage("");
+      const phoneNumber = normalizePhoneNumber(phoneInput?.value || "");
+      if (!phoneNumber) {
+        throw new Error("Enter a valid Zambian number (for example 097 123 4567) or an international number with its country code.");
+      }
+      phoneLogin.disabled = true;
+      resetPhoneRecaptcha();
+      phoneRecaptchaVerifier = new RecaptchaVerifier(firebaseAuth, phoneRecaptchaContainer, {
+        size: "invisible",
+        callback: () => {}
+      });
+      phoneConfirmation = await signInWithPhoneNumber(
+        firebaseAuth,
+        phoneNumber,
+        phoneRecaptchaVerifier
+      );
+      phoneInput.disabled = true;
+      phoneLogin.hidden = true;
+      phoneCodeStage.hidden = false;
+      phoneCodeInput?.focus();
+      showAuthMessage("A verification code has been sent by SMS. Enter it below to sign in.");
+    } catch (error) {
+      console.error("Phone sign-in error:", error);
+      resetPhoneRecaptcha();
+      showAuthMessage(getPhoneAuthErrorMessage(error));
+    } finally {
+      phoneLogin.disabled = false;
+    }
+  });
+
+  phoneVerify?.addEventListener("click", async () => {
+    try {
+      showAuthMessage("");
+      const code = String(phoneCodeInput?.value || "").trim();
+      if (!phoneConfirmation) {
+        throw new Error("Request a verification code first.");
+      }
+      if (!/^\d{6}$/.test(code)) {
+        throw new Error("Enter the 6-digit code sent to your phone.");
+      }
+      phoneVerify.disabled = true;
+      await phoneConfirmation.confirm(code);
+    } catch (error) {
+      console.error("Phone verification error:", error);
+      showAuthMessage(getPhoneAuthErrorMessage(error));
+    } finally {
+      phoneVerify.disabled = false;
+    }
+  });
+
+  phoneChangeNumber?.addEventListener("click", () => {
+    phoneConfirmation = null;
+    if (phoneCodeInput) phoneCodeInput.value = "";
+    if (phoneInput) phoneInput.disabled = false;
+    if (phoneLogin) phoneLogin.hidden = false;
+    if (phoneCodeStage) phoneCodeStage.hidden = true;
+    resetPhoneRecaptcha();
+    showAuthMessage("");
+    phoneInput?.focus();
+  });
 }
+function getSocialAuthErrorMessage(error, providerName) {
+  const messages = {
+    "auth/popup-closed-by-user": "The sign-in window was closed before completing. Please try again.",
+    "auth/popup-blocked": "Your browser blocked the sign-in window. Allow pop-ups for Zed and try again.",
+    "auth/account-exists-with-different-credential": "This email already has a Zed account. Sign in with the existing Google account, then connect Facebook from Settings → Account.",
+    "auth/operation-not-allowed": providerName + " sign-in is not enabled in Firebase yet.",
+    "auth/unauthorized-domain": "This Zed staging domain is not yet authorized in Firebase Authentication.",
+    "auth/invalid-credential": "Facebook could not verify this sign-in. Check the Facebook provider setup and try again."
+  };
+  return messages[error?.code] || error?.message || providerName + " sign-in could not be completed. Please try again.";
+}
+
+function normalizePhoneNumber(value) {
+  let phone = String(value || "").trim().replace(/[\s().-]/g, "");
+  if (phone.startsWith("00")) phone = "+" + phone.slice(2);
+  if (!phone.startsWith("+")) {
+    const localDigits = phone.replace(/\D/g, "");
+    if (localDigits.length === 10 && localDigits.startsWith("0")) {
+      phone = "+260" + localDigits.slice(1);
+    } else if (localDigits.length === 9) {
+      phone = "+260" + localDigits;
+    } else {
+      return null;
+    }
+  }
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) return null;
+  return phone;
+}
+
+function resetPhoneRecaptcha() {
+  if (phoneRecaptchaVerifier) {
+    try { phoneRecaptchaVerifier.clear(); } catch {}
+    phoneRecaptchaVerifier = null;
+  }
+  phoneRecaptchaContainer?.replaceChildren();
+}
+
+function getPhoneAuthErrorMessage(error) {
+  const messages = {
+    "auth/invalid-phone-number": "That phone number is not valid. Include the country code, for example +260.",
+    "auth/too-many-requests": "Too many attempts. Please wait before requesting another code.",
+    "auth/quota-exceeded": "SMS verification has reached its current limit. Please try again later.",
+    "auth/operation-not-allowed": "Phone sign-in is not enabled for Zed yet.",
+    "auth/captcha-check-failed": "The security check could not be completed. Please try again.",
+    "auth/invalid-verification-code": "That verification code is incorrect. Check the SMS and try again.",
+    "auth/code-expired": "That verification code has expired. Request a new one."
+  };
+  return messages[error?.code] || error?.message || "Phone sign-in could not be completed. Please try again.";
+}
+
 // ============================================================
 // HELPERS
 // ============================================================

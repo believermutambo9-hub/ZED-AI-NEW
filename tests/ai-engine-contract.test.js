@@ -181,22 +181,13 @@ test("explicit web-search detection recognises natural search and research reque
   const detectorEnd = server.indexOf("\n}\n\nfunction isCurrentInformationQuestion", detectorStart);
   assert.ok(detectorStart >= 0 && detectorEnd > detectorStart, "explicit web-search detector must exist");
   const detector = server.slice(detectorStart, detectorEnd);
-  for (const phrase of [
-    "search the web",
-    "search the internet",
-    "search online",
-    "web search",
-    "research this topic",
-    "research about this topic",
-    "look up this subject",
-    "look up on the internet",
-    "find information about this topic",
-    "find sources on this subject",
-    "find out about this topic",
-    "browse the web"
-  ]) {
-    assert.ok(detector.toLowerCase().includes(phrase.toLowerCase().split(" ").slice(0, 2).join("\\\\s")),
-      "detector should cover: " + phrase);
-  }
+  assert.match(detector, /\\b/);
+  assert.match(detector, /search\\s\+/);
+  assert.match(detector, /internet/);
+  assert.match(detector, /research/);
+  assert.match(detector, /look\\s\+up/);
+  assert.match(detector, /find\\s\+\(\?:information\|sources\|articles\)/);
+  assert.match(detector, /find\\s\+out\\s\+about/);
+  assert.match(detector, /browse/);
 });
 

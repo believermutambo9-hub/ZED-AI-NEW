@@ -166,6 +166,23 @@ async function resolveNewsAggregatorResults(results = []) {
   return output;
 }
 
+function isGenericNewsLandingPage(result = {}) {
+  const title = cleanText(result.title || "").toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  const genericTitles = [
+    /^(?:technology|tech)(?:\s*[-:|].*)?$/,
+    /^(?:technology|tech) news(?:\s*[-:|].*)?$/,
+    /^technology:\s*latest tech news articles today(?:\s*\|.*)?$/,
+    /^latest tech news articles today(?:\s*\|.*)?$/,
+    /^faqs?:\s*/,
+    /^frequently asked questions\b/,
+    /^journal of .+\|\s*journal\s*\|/,
+    /^.+\|\s*journal\s*\|\s*.+$/
+  ];
+  return genericTitles.some(pattern => pattern.test(title));
+}
+
 function isAbsolutePublicationDate(value = "") {
   const text = String(value || "").trim();
   if (!text || /\b\d+\s+(second|minute|hour|day|week)s?\s+ago\b/i.test(text) || /^yesterday$/i.test(text)) return false;
@@ -1249,9 +1266,12 @@ export async function searchWeb(
       allResults.filter(result => result.url)
     );
 
-  // News answers require article-level links, not provider homepages or aggregators.
+  // News answers require article-level links, not provider homepages, aggregators,
+  // general section pages, journal indexes or FAQ/reference pages.
   if (newsRequest) {
-    allResults = allResults.filter(result => isDirectArticleUrl(result.url));
+    allResults = allResults.filter(result =>
+      isDirectArticleUrl(result.url) && !isGenericNewsLandingPage(result)
+    );
   }
 
   // Apply topic relevance checks before the exact-date decision. Otherwise an

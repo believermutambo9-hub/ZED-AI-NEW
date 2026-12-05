@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { zipSync } from "fflate";
 import * as XLSX from "xlsx";
+import { getFootballRequestType } from "../features/football.js";
 
 const [server, history, memory, app, pkg, html, fileAnalysis, webSearchModule, uiEnhancements, css, genesisPrediction] = await Promise.all([
   readFile(new URL("../server.js", import.meta.url), "utf8"),
@@ -901,7 +902,7 @@ test("news search resolves aggregator redirects before enforcing article-level p
   assert.ok(webSearchModule.includes("allResults = allResults.filter(result => isDirectArticleUrl(result.url))"));
 });
 
-test("GENESIS owns football predictions and receives evidence rather than ACE predictions", () => {
+test("GENESIS owns football predictions and receives evidence rather than legacy forecasts", () => {
   assert.match(server, /getFootballPredictionEvidence/);
   assert.match(server, /evidence only; no ACE prediction was calculated/);
   assert.match(server, /predictionIntent: true/);
@@ -909,6 +910,12 @@ test("GENESIS owns football predictions and receives evidence rather than ACE pr
   assert.doesNotMatch(server, /getAcePredictionChatData/);
   assert.match(server, /No verified upcoming fixture could be resolved/);
   assert.match(server, /GENESIS must not issue a match prediction/);
+  assert.match(server, /if \(footballDataRequest && footballMode !== "prediction" && !footballNewsRequest\)/);
+  assert.match(server, /const isFootballPrediction = footballPredictionIntent \|\| footballMode === "prediction"/);
+  assert.match(server, /getFootballRequestType\(query\) === "prediction"/);
+  assert.match(server, /Prediction requests must use the structured football evidence supplied to GENESIS/);
+  assert.equal(getFootballRequestType("Predict Arsenal vs Chelsea"), "prediction");
+  assert.equal(getFootballRequestType("Who will win Arsenal vs Chelsea?"), "prediction");
 });
 
 

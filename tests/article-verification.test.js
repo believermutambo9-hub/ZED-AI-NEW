@@ -122,14 +122,16 @@ test("retrieved publisher text and matching headline are labelled accurately", a
     url: "https://publisher.example/technology/new-ai-research"
   }], {
     resolveHost: async () => ({ address: "1.1.1.1", family: 4 }),
-    requestPage: async url => ({ status: 200, html, finalUrl: "https://publisher.example/canonical-ai-story" })
+    requestPage: async url => url.pathname === "/technology/new-ai-research"
+      ? { status: 302, location: "/canonical-ai-story" }
+      : { status: 200, html }
   });
   const verification = results[0].verification;
   assert.equal(verification.status, "page_retrieved_headline_matched");
   assert.equal(verification.pageRetrieved, true);
   assert.equal(verification.headlineMatched, true);
   assert.equal(verification.pageTitle, "New AI research breakthrough");
-  assert.equal(results[0].url, "https://publisher.example/technology/new-ai-research");
+  assert.equal(results[0].url, "https://publisher.example/canonical-ai-story");
   assert.equal(results[0].domain, "publisher.example");
   assert.equal(verification.pagePublishedAt, "2026-12-04T09:30:00Z");
   assert.match(verification.articleText, /Scientists report/);

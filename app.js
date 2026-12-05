@@ -2158,13 +2158,13 @@ function renderMessages() {
       fileChip.append(fileIcon, fileLabel);
       content.appendChild(fileChip);
     }
-    // Display validated web sources as ordinary safe links.
+    // Display search-result links without implying article-page verification.
     if (message.role === "assistant" && Array.isArray(message.webSources) && message.webSources.length) {
       const sourcePanel = document.createElement("section");
       sourcePanel.className = "web-sources";
       sourcePanel.style.cssText = "margin-top:14px;padding-top:10px;border-top:1px solid rgba(255,255,255,.10);display:flex;flex-direction:column;gap:8px;";
       const sourceHeading = document.createElement("div");
-      sourceHeading.textContent = "Sources";
+      sourceHeading.textContent = "Sources — article pages not independently checked";
       sourceHeading.style.cssText = "font-size:12px;font-weight:600;color:var(--text-secondary,#a0a0a0);";
       sourcePanel.appendChild(sourceHeading);
 

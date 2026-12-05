@@ -332,6 +332,7 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
             verification: item?.verification ? {
               status: String(item.verification.status || "").slice(0, 80),
               pageRetrieved: Boolean(item.verification.pageRetrieved),
+              readableTextAvailable: Boolean(item.verification.readableTextAvailable),
               headlineMatched: Boolean(item.verification.headlineMatched),
               pageTitle: String(item.verification.pageTitle || "").slice(0, 300),
               pagePublishedAt: String(item.verification.pagePublishedAt || "").slice(0, 100),
@@ -360,6 +361,7 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
             verification: item?.verification ? {
               status: String(item.verification.status || "").slice(0, 80),
               pageRetrieved: Boolean(item.verification.pageRetrieved),
+              readableTextAvailable: Boolean(item.verification.readableTextAvailable),
               headlineMatched: Boolean(item.verification.headlineMatched),
               pageTitle: String(item.verification.pageTitle || "").slice(0, 300),
               pagePublishedAt: String(item.verification.pagePublishedAt || "").slice(0, 100),
@@ -3652,6 +3654,7 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
                         published: cleanText(source.published || source.pubDate || source.date || "").slice(0, 100),
                         verificationStatus: String(source.verification?.status || "not_checked").slice(0, 80),
                         pageRetrieved: Boolean(source.verification?.pageRetrieved),
+                        readableTextAvailable: Boolean(source.verification?.readableTextAvailable),
                         headlineMatched: Boolean(source.verification?.headlineMatched),
                         pageTitle: cleanText(source.verification?.pageTitle || "").slice(0, 300),
                         pagePublishedAt: cleanText(source.verification?.pagePublishedAt || "").slice(0, 100),

@@ -11,7 +11,8 @@ import {
   isLikelyIrrelevant,
   isClearlyAmericanFootballResult,
   getSearchProviderStatus,
-  deduplicateResults
+  deduplicateResults,
+  isGenericNewsLandingPage
 } from "../web-search.js";
 
 test("normalizes Tavily results into Zed's common evidence shape", () => {
@@ -105,6 +106,21 @@ test("limits broad football news fan-out while retaining African and internation
   assert.equal(selected[0], variants[0]);
   assert.ok(selected.some(value => /CAF AFCON African football/i.test(value)));
   assert.ok(selected.some(value => /international soccer national team/i.test(value)));
+});
+
+test("rejects publisher technology landing pages, recaps, and section indexes", () => {
+  for (const title of [
+    "The Latest News in Technology | PCMag",
+    "Technology of Business | Latest News & Updates | BBC News",
+    "A Recap of WSJ Tech: California 2026, From Silicon Valley to the Pentagon | Technology for Nov. 8 - WSJ",
+    "Technology - Axios",
+    "FAQs: Digital abuse, trolling, stalking, and other forms of technology-facilitated violence"
+  ]) {
+    assert.equal(isGenericNewsLandingPage({ title }), true, title);
+  }
+  assert.equal(isGenericNewsLandingPage({
+    title: "OpenAI and Anthropic Confirm Internet Cryptography Weaknesses Found During AI Model Testing"
+  }), false);
 });
 
 test("broad technology news searches cover distinct current technology sectors", () => {

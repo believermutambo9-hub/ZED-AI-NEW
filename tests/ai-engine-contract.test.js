@@ -193,6 +193,11 @@ test("explicit web-search detection recognises natural search and research reque
 
 
 
+test("source panel clearly distinguishes search links from independently checked article pages", () => {
+  assert.match(appSource, /Sources — article pages not independently checked/);
+  assert.match(appSource, /Display search-result links without implying article-page verification/);
+});
+
 test("current information requires direct article links and separates publication from event dates", async () => {
   const source = await readFile(new URL("../features/current-information.js", import.meta.url), "utf8");
   assert.match(source, /every news item in the answer MUST include its/);

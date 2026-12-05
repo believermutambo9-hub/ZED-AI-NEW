@@ -6,6 +6,7 @@ import { ZED_CORE_INSTRUCTIONS } from "../features/ai-instructions.js";
 const server = await readFile(new URL("../server.js", import.meta.url), "utf8");
 const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const appSource = await readFile(new URL("../app.js", import.meta.url), "utf8");
+const webSearchSource = await readFile(new URL("../web-search.js", import.meta.url), "utf8");
 const interfaceHtml = await readFile(new URL("../interface.html", import.meta.url), "utf8");
 const voiceSource = await readFile(new URL("../voice-mode.js", import.meta.url), "utf8");
 const voiceCss = await readFile(new URL("../voice-mode.css", import.meta.url), "utf8");
@@ -192,6 +193,13 @@ test("explicit web-search detection recognises natural search and research reque
 });
 
 
+
+test("web search limits slow fallback calls and avoids redundant primary news requests", () => {
+  assert.match(webSearchSource, /async function fetchText\([\s\S]*?timeoutMs = FETCH_TIMEOUT/);
+  assert.match(webSearchSource, /await fetchText\(url, \{\}, 3000\)/);
+  assert.match(webSearchSource, /searchGoogleNews\(query, recentRequest, todayRequest\),\s*searchBingNews\(query, recentRequest, todayRequest\)/);
+  assert.match(webSearchSource, /DuckDuckGo remains available as a secondary fallback/);
+});
 
 test("source panel clearly distinguishes search links from independently checked article pages", () => {
   assert.match(appSource, /Sources — article pages not independently checked/);

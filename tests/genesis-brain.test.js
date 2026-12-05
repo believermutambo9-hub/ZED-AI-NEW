@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createGenesisBrainClient } from "../features/genesis-brain.js";
+import { createGenesisBrainClient, buildFootballPredictionCard } from "../features/genesis-brain.js";
 
 test("Zed runtime client sends Zed prompts through the authenticated brain dispatch endpoint", async () => {
   let captured;
@@ -252,6 +252,10 @@ test("Zed returns GENESIS Oracle forecast scenarios in the final prediction answ
   assert.equal(dispatchBody.verifyIndependently, true);
   assert.equal(result.oracleDetails.overallConfidence, 0.72);
   assert.equal(result.confidence, 0.72);
+  assert.equal(result.predictionCard.fixture.homeTeam, "Arsenal");
+  assert.equal(result.predictionCard.fixture.awayTeam, "Chelsea");
+  assert.equal(result.predictionCard.scenarios.length, 2);
+  assert.equal(result.predictionCard.confidence, 0.72);
   assert.match(result.answer, /Zed match forecast/);
   assert.doesNotMatch(result.answer, /cannot predict/i);
   assert.match(result.answer, /Home win — 63.0%/);
@@ -299,6 +303,7 @@ test("Zed clearly reports a withheld Zed football prediction", async () => {
   assert.match(result.answer, /Prediction withheld/);
   assert.doesNotMatch(result.answer, /Arsenal are likely to win 2-0/i);
   assert.match(result.answer, /No verified future fixture/);
+  assert.equal(result.predictionCard, null);
 });
 
 test("Zed keeps balanced GENESIS thinking for multimodal requests", async () => {
@@ -330,4 +335,53 @@ test("Zed keeps balanced GENESIS thinking for multimodal requests", async () => 
   assert.equal(dispatchBody.mode, "balanced");
   assert.equal(dispatchBody.attachments.length, 1);
   assert.equal(dispatchBody.verifyIndependently, true);
+});
+
+
+test("prediction card only exposes a complete, coherent 1X2 split and validated form", () => {
+  const card = buildFootballPredictionCard({
+    scenarios: [
+      { outcome: "Home win", probability: 0.6 },
+      { outcome: "Draw", probability: 0.25 },
+      { outcome: "Away win", probability: 0.15 }
+    ],
+    overallConfidence: 0.74
+  }, {
+    predictionAvailable: true,
+    match: { homeTeam: "Home FC", awayTeam: "Away FC", competition: "Test League", kickoffTime: "2026-12-10T18:00:00Z" },
+    evidence: {
+      teamSamples: { home: 5, away: 6 },
+      home: { form: "WWDLW" },
+      away: { form: "WDLWW" },
+      sources: ["Provider One"],
+      injuriesChecked: true,
+      lineupsChecked: false,
+      marketOdds: null
+    },
+    missingInputs: []
+  });
+  assert.deepEqual(card.probabilities, { home: 0.6, draw: 0.25, away: 0.15 });
+  assert.deepEqual(card.form.home, ["W", "W", "D", "L", "W"]);
+  assert.deepEqual(card.form.away, ["W", "D", "L", "W", "W"]);
+  assert.equal(card.evidence.homeSamples, 5);
+  assert.equal(card.evidence.awaySamples, 6);
+  assert.deepEqual(card.sources, ["Provider One"]);
+});
+
+test("prediction card rejects incoherent probabilities and unverified fixtures", () => {
+  const incoherent = buildFootballPredictionCard({
+    scenarios: [
+      { outcome: "Home win", probability: 0.8 },
+      { outcome: "Draw", probability: 0.3 },
+      { outcome: "Away win", probability: 0.2 }
+    ]
+  }, {
+    predictionAvailable: true,
+    match: { homeTeam: "Home FC", awayTeam: "Away FC" }
+  });
+  assert.equal(incoherent.probabilities, null);
+  assert.equal(buildFootballPredictionCard({ scenarios: [{ outcome: "Home win", probability: 0.7 }] }, {
+    predictionAvailable: false,
+    match: { homeTeam: "Home FC", awayTeam: "Away FC" }
+  }), null);
 });

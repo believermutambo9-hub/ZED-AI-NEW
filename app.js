@@ -2068,6 +2068,10 @@ function renderMessages() {
     wrapper.appendChild(
       content
     );
+    if (message.role === "assistant" && message.predictionCard &&
+        typeof window.renderZedFootballPredictionCard === "function") {
+      window.renderZedFootballPredictionCard(wrapper, message.predictionCard);
+    }
     if (message.imageAttachment?.id || message.image) {
       const image = document.createElement("img");
       image.className = "message-uploaded-image";
@@ -2671,7 +2675,10 @@ async function sendMessage() {
       role:"assistant",
       content: assistantAnswer,
       webSearch: data.webSearch === true,
-      webSources: Array.isArray(data.webSources) ? data.webSources : []
+      webSources: Array.isArray(data.webSources) ? data.webSources : [],
+      predictionCard: data.predictionCard && typeof data.predictionCard === "object"
+        ? data.predictionCard
+        : null
     });
     speakZedResponse(assistantAnswer);
     if (data.chatPersistent === false) {

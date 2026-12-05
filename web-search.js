@@ -1522,9 +1522,20 @@ ${currentDateTime}
 
 The following information was retrieved from current web/news searches.
 
+Verified publisher-page-matched article count: ${Number.isInteger(searchData.resultCount) ? searchData.resultCount : searchData.results.length}
+Available article evidence records: ${searchData.results.length}
+
 ${formatWebResults(
   searchData
 )}
+
+STRICT OUTPUT COUNT RULE:
+- The verified publisher-page-matched article count above is the maximum number of stories you may present as verified or publisher-page-checked.
+- Never claim that you found five stories, or any other requested number, unless that many separate article evidence records are present above.
+- If the user asks for five and only two records are present, explicitly say that only two article pages passed the current checks, and present only those two.
+- Do not invent, infer, pad, or add stories from general knowledge, category pages, memory, or unlisted search candidates.
+- Do not create a headline, publisher, publication date, URL, or verification status that is absent from an evidence record.
+- If there are zero records, say that no article pages passed the checks; do not produce a news roundup.
 
 IMPORTANT EVIDENCE RULES:
 - Search-result snippets are leads, not proof that an article was opened or its claims verified.

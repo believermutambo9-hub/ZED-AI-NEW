@@ -3798,7 +3798,8 @@ app.listen(
       "Chat history: Firebase persistence enabled when configured"
     );
 
-    if (String(process.env.FOOTBALL_HISTORY_IMPORT_ON_START || "").toLowerCase() === "true") {
+    if (String(process.env.FOOTBALL_HISTORY_IMPORT_ON_START || "").toLowerCase() === "true" &&
+        process.env.API_FOOTBALL_ENABLED === "true") {
       const leagueId = Number(process.env.FOOTBALL_HISTORY_IMPORT_LEAGUE_ID || 0);
       const season = Number(process.env.FOOTBALL_HISTORY_IMPORT_SEASON || 0);
       const maxPages = Math.max(1, Math.min(20, Number(process.env.FOOTBALL_HISTORY_IMPORT_MAX_PAGES) || 5));
@@ -3810,6 +3811,8 @@ app.listen(
       } else {
         console.error("Historical football backfill skipped: invalid league or season configuration.");
       }
+    } else if (String(process.env.FOOTBALL_HISTORY_IMPORT_ON_START || "").toLowerCase() === "true") {
+      console.warn("Historical football backfill skipped: API-Football is paused.");
     }
   }
 );

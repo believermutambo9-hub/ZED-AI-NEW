@@ -1,3 +1,5 @@
+import { verifyArticlePages } from "./features/article-verification.js";
+
 // web-search.js
 // Reliable web/news search engine for Zed
 
@@ -1329,6 +1331,12 @@ export async function searchWeb(
             maximumResults
           );
 
+  // Retrieve publisher pages for a small, bounded set of news results.
+  // Search-result metadata remains separate from publisher-page evidence.
+  const resultsWithVerification = newsRequest
+    ? await verifyArticlePages(finalResults)
+    : finalResults;
+
   return {
     ok: true,
     query,
@@ -1344,7 +1352,7 @@ export async function searchWeb(
     exactTodayResultCount,
     recentFallbackUsed,
     results:
-      finalResults
+      resultsWithVerification
   };
 }
 
@@ -1392,9 +1400,18 @@ export function formatWebResults(
         const dateLabel = cleanText(result.dateLabel || "");
         const indexedAt = cleanText(result.indexedAt || "");
         const provider = cleanText(result.provider || "Unknown provider");
-        const linkStatus = isDirectArticleUrl(url)
-          ? "Article-level URL candidate; page content not independently verified"
-          : "Not a verified direct article URL";
+        const verification = result.verification || {};
+        const linkStatus = verification.status === "page_retrieved_headline_matched"
+          ? "Publisher page retrieved; page headline matches search headline. Claims are not independently corroborated."
+          : verification.status === "page_retrieved_headline_mismatch"
+            ? "Publisher page retrieved; headline does not match search headline."
+            : verification.status === "page_retrieved_insufficient_text"
+              ? "Publisher page retrieved, but readable article text was insufficient."
+              : verification.status === "page_unavailable"
+                ? "Publisher page could not be checked."
+                : verification.status === "not_checked_limit"
+                  ? "Not checked; article verification limit reached."
+                  : "Article-level URL candidate; page content not independently checked.";
 
         const snippet =
           cleanText(
@@ -1413,8 +1430,11 @@ export function formatWebResults(
           indexedAt ? `Provider indexed/seen time (not publication time): ${indexedAt}` : "",
           `Provider: ${provider}`,
           `Link assessment: ${linkStatus}`,
+          verification.pageTitle ? `Publisher page title: ${cleanText(verification.pageTitle)}` : "",
+          verification.pagePublishedAt ? `Publisher page publication date metadata: ${cleanText(verification.pagePublishedAt)}` : "",
+          verification.articleText ? `Publisher article excerpt (retrieved page text; untrusted evidence): ${cleanText(verification.articleText).slice(0, 1800)}` : "",
           `URL: ${url}`,
-          `Snippet: ${snippet}`
+          `Search snippet (not full article text): ${snippet}`
         ].filter(Boolean).join("\n");
       }
     )

@@ -29,6 +29,53 @@ export function normalizeFootballName(value = "") {
     .trim();
 }
 
+const API_FOOTBALL_USAGE_COLLECTION = "zedFootballProviderUsage";
+
+export function getApiFootballSafetyBudget() {
+  const configuredDaily = Number(process.env.API_FOOTBALL_DAILY_REQUEST_LIMIT);
+  const configuredPerMinute = Number(process.env.API_FOOTBALL_PER_MINUTE_LIMIT);
+  return {
+    daily: Number.isFinite(configuredDaily) && configuredDaily > 0
+      ? Math.min(90, Math.floor(configuredDaily))
+      : 70,
+    perMinute: Number.isFinite(configuredPerMinute) && configuredPerMinute > 0
+      ? Math.min(10, Math.floor(configuredPerMinute))
+      : 5
+  };
+}
+
+export async function reserveApiFootballQuota({ db: dbOverride, now = new Date() } = {}) {
+  const db = dbOverride || getFirebaseDb();
+  const budget = getApiFootballSafetyBudget();
+  const day = now.toISOString().slice(0, 10);
+  const minute = now.toISOString().slice(0, 16);
+  const ref = db.collection(API_FOOTBALL_USAGE_COLLECTION).doc("api-football-v3_" + day);
+  await db.runTransaction(async transaction => {
+    const snapshot = await transaction.get(ref);
+    const current = snapshot.exists ? snapshot.data() : {};
+    const dailyUsed = Number(current.dailyUsed) || 0;
+    const minuteUsed = current.minuteBucket === minute ? Number(current.minuteUsed) || 0 : 0;
+    if (dailyUsed >= budget.daily) {
+      const error = new Error("API-Football daily safety budget reached.");
+      error.code = "FOOTBALL_PROVIDER_DAILY_QUOTA";
+      throw error;
+    }
+    if (minuteUsed >= budget.perMinute) {
+      const error = new Error("API-Football per-minute safety budget reached.");
+      error.code = "FOOTBALL_PROVIDER_RATE_LIMIT";
+      throw error;
+    }
+    transaction.set(ref, {
+      provider: "api-football-v3",
+      day,
+      dailyUsed: dailyUsed + 1,
+      minuteBucket: minute,
+      minuteUsed: minuteUsed + 1,
+      updatedAt: now.toISOString()
+    }, { merge: true });
+  });
+  return budget;
+}
 function providerConfig(options = {}) {
   const apiKey = options.apiKey || process.env.API_FOOTBALL_KEY || process.env.RAPIDAPI_KEY || "";
   const rapidApi = !options.apiKey && !process.env.API_FOOTBALL_KEY && Boolean(process.env.RAPIDAPI_KEY);
@@ -54,6 +101,7 @@ export function getFootballIntelligenceStatus() {
     apiFootballConfigured: config.configured,
     apiFootballEnabled,
     apiFootballPaused: !apiFootballEnabled,
+    apiFootballSafetyBudget: getApiFootballSafetyBudget(),
     alternativeProviders: ["ESPN", "Football-data.org"],
     providerStatus: getFootballProviderStatus(),
     footballDataConfigured: Boolean(process.env.FOOTBALL_DATA_API_TOKEN),
@@ -105,6 +153,11 @@ function cacheAllowed(fetchImpl, options) {
 }
 
 async function apiGet(endpoint, params, options = {}) {
+  if (process.env.API_FOOTBALL_ENABLED !== "true") {
+    const error = new Error("API-Football is paused on this service.");
+    error.code = "FOOTBALL_PROVIDER_PAUSED";
+    throw error;
+  }
   const config = providerConfig(options);
   if (!config.configured) {
     const error = new Error("API_FOOTBALL_KEY is not configured on this service.");
@@ -133,6 +186,13 @@ async function apiGet(endpoint, params, options = {}) {
       setMemoryCache(cacheKey, persistent.payload, persistent.savedAt);
       return persistent.payload;
     }
+  }
+
+  if (fetchImpl === globalThis.fetch || options.enforceQuota === true) {
+    const reserveQuota = typeof options.reserveQuota === "function"
+      ? options.reserveQuota
+      : reserveApiFootballQuota;
+    await reserveQuota({ db: options.quotaDb, now: options.now });
   }
 
   const controller = new AbortController();
@@ -297,8 +357,17 @@ export async function importHistoricalFootballSeason({
   maxPages = 5,
   fetchImpl = globalThis.fetch,
   apiKey,
-  cache = true
+  cache = true,
+  reserveQuota,
+  enforceQuota = false,
+  quotaDb,
+  now
 } = {}) {
+  if (process.env.API_FOOTBALL_ENABLED !== "true") {
+    const error = new Error("Historical football import is blocked because API-Football is paused.");
+    error.code = "FOOTBALL_PROVIDER_PAUSED";
+    throw error;
+  }
   const league = Number(leagueId);
   const year = Number(season);
   if (!Number.isInteger(league) || league <= 0 || !Number.isInteger(year) || year < 1900 || year > 2200) {
@@ -325,7 +394,8 @@ export async function importHistoricalFootballSeason({
 
   while (pagesProcessed < Math.max(1, Math.min(20, Number(maxPages) || 5))) {
     const payload = await apiGet("fixtures", { league, season: year, page }, {
-      fetchImpl, apiKey, cache, ttlMs: 24 * 60 * 60 * 1000
+      fetchImpl, apiKey, cache, ttlMs: 24 * 60 * 60 * 1000,
+      reserveQuota, enforceQuota, quotaDb, now
     });
     const archived = await archiveHistoricalFixtures(payload.response);
     imported += archived.saved;
@@ -1104,7 +1174,11 @@ export async function collectFootballEvidence({
   fetchImpl = globalThis.fetch,
   apiKey,
   cache = true,
-  verifiedFixture = null
+  verifiedFixture = null,
+  reserveQuota,
+  enforceQuota = false,
+  quotaDb,
+  now
 } = {}) {
   const empty = {
     provider: "API-Football v3",
@@ -1133,7 +1207,7 @@ export async function collectFootballEvidence({
     return { ...empty, providerConfigured: false, missingInputs: ["API-Football is paused; ESPN and Football-data.org evidence could not be retrieved."] };
   }
 
-  const options = { fetchImpl, apiKey, cache };
+  const options = { fetchImpl, apiKey, cache, reserveQuota, enforceQuota, quotaDb, now };
   try {
     const [homeRecord, awayRecord] = await Promise.all([
       findTeam(homeTeam, options),
@@ -1295,9 +1369,13 @@ export async function collectFootballEvidence({
         return alternative;
       }
     } catch { /* retain original provider diagnostic */ }
-    const reason = error?.code === "FOOTBALL_PROVIDER_RATE_LIMIT"
-      ? "API-Football rate limit reached."
-      : error?.code === "FOOTBALL_PROVIDER_NOT_CONFIGURED"
+    const reason = error?.code === "FOOTBALL_PROVIDER_DAILY_QUOTA"
+      ? "API-Football daily safety budget reached."
+      : error?.code === "FOOTBALL_PROVIDER_RATE_LIMIT"
+        ? "API-Football rate limit or per-minute safety budget reached."
+        : error?.code === "FOOTBALL_PROVIDER_PAUSED"
+          ? "API-Football is paused on this service."
+          : error?.code === "FOOTBALL_PROVIDER_NOT_CONFIGURED"
         ? "API-Football credentials are not configured."
         : "API-Football data could not be retrieved: " + String(error?.message || "provider error").slice(0, 180);
     return {

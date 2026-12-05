@@ -11,6 +11,9 @@ let GoogleAuthProvider = null;
 let FacebookAuthProvider = null;
 let signInWithPopup = null;
 let linkWithPopup = null;
+let linkWithCredential = null;
+let pendingFacebookCredential = null;
+let pendingFacebookEmail = null;
 let signInWithEmailAndPassword = null;
 let createUserWithEmailAndPassword = null;
 let onAuthStateChanged = null;
@@ -56,6 +59,7 @@ async function initializeFirebase() {
   signInWithPopup =
     firebaseAuthModule.signInWithPopup;
   linkWithPopup = firebaseAuthModule.linkWithPopup;
+  linkWithCredential = firebaseAuthModule.linkWithCredential;
   signInWithEmailAndPassword =
     firebaseAuthModule.signInWithEmailAndPassword;
   createUserWithEmailAndPassword =
@@ -1577,10 +1581,34 @@ function setupAuthButtons() {
           true;
         const provider =
           new GoogleAuthProvider();
-        await signInWithPopup(
-          firebaseAuth,
-          provider
-        );
+        const result = await signInWithPopup(firebaseAuth, provider);
+        if (pendingFacebookCredential) {
+          const expectedEmail = String(pendingFacebookEmail || "").trim().toLowerCase();
+          const signedInEmail = String(result.user?.email || "").trim().toLowerCase();
+          if (!expectedEmail || !signedInEmail || expectedEmail !== signedInEmail) {
+            pendingFacebookCredential = null;
+            pendingFacebookEmail = null;
+            await signOut(firebaseAuth);
+            showAuthMessage("That Google account does not match the email on the Facebook account. Please try again with the matching Google account.");
+            return;
+          }
+          try {
+            const linked = await linkWithCredential(result.user, pendingFacebookCredential);
+            state.firebaseUser = linked.user;
+            pendingFacebookCredential = null;
+            pendingFacebookEmail = null;
+            window.alert("Facebook is now connected to your existing Zed account. Your chats and projects remain in place.");
+          } catch (linkError) {
+            console.error("Completing Facebook account link failed:", linkError);
+            if (linkError?.code === "auth/credential-already-in-use") {
+              pendingFacebookCredential = null;
+              pendingFacebookEmail = null;
+              window.alert("This Facebook account is already attached to a different Zed account. No accounts or chats were merged or deleted. Contact support before proceeding.");
+            } else {
+              window.alert("You are signed in with Google, but Facebook could not be linked yet: " + (linkError?.message || "Please try again from Settings → Account."));
+            }
+          }
+        }
       } catch (error) {
         console.error(
           "Google login error:",
@@ -1603,7 +1631,19 @@ function setupAuthButtons() {
       await signInWithPopup(firebaseAuth, provider);
     } catch (error) {
       console.error("Facebook login error:", error);
-      showAuthMessage(getSocialAuthErrorMessage(error, "Facebook"));
+      if (error?.code === "auth/account-exists-with-different-credential") {
+        const credential = FacebookAuthProvider?.credentialFromError?.(error);
+        const email = error?.customData?.email || error?.email || "";
+        if (credential && email) {
+          pendingFacebookCredential = credential;
+          pendingFacebookEmail = email;
+          showAuthMessage("This email already has a Zed account. Choose Continue with Google using the same email; Zed will then connect Facebook to that account.");
+        } else {
+          showAuthMessage("This email already has a Zed account. Sign in with the existing Google account, then try connecting Facebook again in Settings → Account.");
+        }
+      } else {
+        showAuthMessage(getSocialAuthErrorMessage(error, "Facebook"));
+      }
     } finally {
       facebookLogin.disabled = false;
     }
@@ -1751,7 +1791,7 @@ function getSocialAuthErrorMessage(error, providerName) {
   const messages = {
     "auth/popup-closed-by-user": "The sign-in window was closed before completing. Please try again.",
     "auth/popup-blocked": "Your browser blocked the sign-in window. Allow pop-ups for Zed and try again.",
-    "auth/account-exists-with-different-credential": "An account already exists with this email. Sign in with Google, then open Settings → Account and choose Connect Facebook.",
+    "auth/account-exists-with-different-credential": "This email already has a Zed account. Sign in with the existing Google account, then connect Facebook from Settings → Account.",
     "auth/operation-not-allowed": providerName + " sign-in is not enabled in Firebase yet.",
     "auth/unauthorized-domain": "This Zed staging domain is not yet authorized in Firebase Authentication.",
     "auth/invalid-credential": "Facebook could not verify this sign-in. Check the Facebook provider setup and try again."

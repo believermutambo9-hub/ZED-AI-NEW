@@ -369,7 +369,18 @@ function buildNewsSearchVariants(userQuery = "") {
       "international soccer national team news"
     );
   } else if (isNewsRequest(userQuery)) {
-    variants.push(topic + " latest developments", topic + " news today", "latest " + topic + " news");
+    if (/^(?:technology|tech)$/i.test(topic)) {
+      // Broad technology requests need story-level coverage across distinct
+      // current sectors, not generic publisher category pages.
+      variants.push(
+        "artificial intelligence AI security technology news",
+        "semiconductor chip manufacturing technology news",
+        "technology company corporate governance news",
+        "green technology climate technology news"
+      );
+    } else {
+      variants.push(topic + " latest developments", topic + " news today", "latest " + topic + " news");
+    }
   }
   return [...new Set(variants.map(cleanText).filter(Boolean))];
 }
@@ -385,6 +396,18 @@ function selectSearchExecutionVariants(variants = [], { broadNews = false, footb
       if (match) selected.push(match);
     }
     return [...new Set(selected)].slice(0, 4);
+  }
+  if (broadNews && !footballNews && /^(?:technology|tech)$/i.test(extractMainTopic(values[0] || ""))) {
+    const topicPatterns = [
+      /artificial intelligence AI security/i,
+      /semiconductor chip manufacturing/i,
+      /technology company corporate governance/i,
+      /green technology climate/i
+    ];
+    return topicPatterns
+      .map(pattern => values.find(value => pattern.test(value)))
+      .filter(Boolean)
+      .slice(0, 4);
   }
   return values.slice(0, 3);
 }

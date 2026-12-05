@@ -191,13 +191,16 @@ export async function resolveSafeArticleUrl(input, {
   requestPage = requestHtml
 } = {}) {
   let current = input;
+  const deadline = Date.now() + Math.max(1000, timeoutMs);
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
     const validation = validateArticleUrl(current);
     if (!validation.ok) return { ok: false, reason: validation.reason };
     const url = validation.url;
     try {
-      const address = await getPinnedPublicAddress(url.hostname, resolveHost, Math.min(timeoutMs, 1800));
-      const response = await requestPage(url, address, timeoutMs, { readBody: false });
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) return { ok: false, reason: "publisher_page_timeout" };
+      const address = await getPinnedPublicAddress(url.hostname, resolveHost, Math.min(remainingMs, 1800));
+      const response = await requestPage(url, address, remainingMs, { readBody: false });
       if (response.status === 200) return { ok: true, url: url.href };
       if (![301, 302, 303, 307, 308].includes(response.status) ||
           !response.location || redirect === MAX_REDIRECTS) {
@@ -220,12 +223,15 @@ async function fetchPublisherPage(input, {
   requestPage = requestHtml
 } = {}) {
   let current = input;
+  const deadline = Date.now() + Math.max(1000, timeoutMs);
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
     const validation = validateArticleUrl(current);
     if (!validation.ok) throw new Error(validation.reason);
     const url = validation.url;
-    const address = await getPinnedPublicAddress(url.hostname, resolveHost, Math.min(timeoutMs, 1800));
-    const response = await requestPage(url, address, timeoutMs, { readBody: true });
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) throw new Error("publisher_page_timeout");
+    const address = await getPinnedPublicAddress(url.hostname, resolveHost, Math.min(remainingMs, 1800));
+    const response = await requestPage(url, address, remainingMs, { readBody: true });
     if (response.status === 200) return { ...response, finalUrl: url.href };
     if (!response.location || redirect === MAX_REDIRECTS) throw new Error("publisher_redirect_limit");
     const next = new URL(response.location, url);

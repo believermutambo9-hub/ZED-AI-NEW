@@ -3920,3 +3920,6 @@ async function initialize() {
     showAuthMessage(
       "Zed could not connect to the account system."
     );
+  }
+}
+initialize();

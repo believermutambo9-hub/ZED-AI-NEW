@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   extractArticleMetadata,
   isPublicAddress,
+  resolveSafeArticleUrl,
   validateArticleUrl,
   verifyArticlePages
 } from "../features/article-verification.js";
@@ -38,6 +39,50 @@ test("publisher URL validation requires HTTPS, public hostnames and standard por
     "https://user:pass@example.com/story",
     "https://example.com:8443/story"
   ]) assert.equal(validateArticleUrl(url).ok, false, url);
+});
+
+test("provider redirects are followed only through validated HTTPS public hosts", async () => {
+  const requested = [];
+  const result = await resolveSafeArticleUrl("https://news.google.com/rss/articles/example", {
+    resolveHost: async hostname => {
+      assert.ok(["news.google.com", "publisher.example"].includes(hostname));
+      return { address: "1.1.1.1", family: 4 };
+    },
+    requestPage: async url => {
+      requested.push(url.hostname);
+      return url.hostname === "news.google.com"
+        ? { status: 302, location: "https://publisher.example/technology/story" }
+        : { status: 200 };
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.url, "https://publisher.example/technology/story");
+  assert.deepEqual(requested, ["news.google.com", "publisher.example"]);
+});
+
+test("provider redirects to private or insecure destinations are blocked before a second request", async () => {
+  let requests = 0;
+  const result = await resolveSafeArticleUrl("https://news.google.com/rss/articles/example", {
+    resolveHost: async () => ({ address: "1.1.1.1", family: 4 }),
+    requestPage: async () => {
+      requests++;
+      return { status: 302, location: "http://127.0.0.1/admin" };
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "unsafe_publisher_redirect");
+  assert.equal(requests, 1);
+});
+
+test("DNS answers containing private addresses are rejected before opening a socket", async () => {
+  let requests = 0;
+  const result = await resolveSafeArticleUrl("https://publisher.example/story", {
+    resolveHost: async () => ({ address: "169.254.169.254", family: 4 }),
+    requestPage: async () => { requests++; return { status: 200 }; }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "Host did not resolve exclusively to public addresses");
+  assert.equal(requests, 0);
 });
 
 test("publisher metadata extracts headline, publication date and readable article text", () => {

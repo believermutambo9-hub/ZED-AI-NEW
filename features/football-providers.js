@@ -11,6 +11,12 @@ const MEMORY_CACHE = new Map();
 const IN_FLIGHT = new Map();
 const MEMORY_CACHE_LIMIT = 500;
 
+// Accept the existing Render variable name as well as the canonical code name.
+// Never log or expose this credential; it is used only for provider requests.
+export function resolveFootballDataToken() {
+  return process.env.FOOTBALL_DATA_API_TOKEN || process.env.FOOTBALLDATA_IO_API_KEY || "";
+}
+
 function rememberCache(key, payload, savedAt = Date.now()) {
   if (!MEMORY_CACHE.has(key) && MEMORY_CACHE.size >= MEMORY_CACHE_LIMIT) {
     const oldestKey = MEMORY_CACHE.keys().next().value;
@@ -35,7 +41,7 @@ const PROVIDERS = Object.freeze({
     baseUrl: "https://api.football-data.org/v4",
     dailySafetyBudget: Number(process.env.FOOTBALL_DATA_DAILY_REQUEST_LIMIT) || 100,
     minuteSafetyBudget: Number(process.env.FOOTBALL_DATA_PER_MINUTE_LIMIT) || 10,
-    configured: Boolean(process.env.FOOTBALL_DATA_API_TOKEN)
+    configured: Boolean(resolveFootballDataToken())
   },
 });
 
@@ -46,12 +52,14 @@ const minuteBucket = () => new Date().toISOString().slice(0, 16);
 function providerRecord(provider) {
   const item = PROVIDERS[provider];
   if (!item) throw new Error("Unknown football data provider.");
-  return item;
+  return provider === "footballData" ? { ...item, configured: Boolean(resolveFootballDataToken()) } : item;
 }
 
 export function getFootballProviderStatus() {
-  return Object.values(PROVIDERS).map(({ id, label, dailySafetyBudget, minuteSafetyBudget, configured }) => ({
-    id, label, dailySafetyBudget, minuteSafetyBudget, configured,
+  return Object.values(PROVIDERS).map(item => ({
+    id: item.id, label: item.label, dailySafetyBudget: item.dailySafetyBudget,
+    minuteSafetyBudget: item.minuteSafetyBudget,
+    configured: item.id === "football-data.org" ? Boolean(resolveFootballDataToken()) : item.configured,
     quotaType: "zed_safety_budget_not_provider_published_quota"
   }));
 }
@@ -167,7 +175,7 @@ export async function providerGet(provider, path, {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const headers = { Accept: "application/json" };
-    if (provider === "footballData") headers["X-Auth-Token"] = process.env.FOOTBALL_DATA_API_TOKEN;
+    if (provider === "footballData") headers["X-Auth-Token"] = resolveFootballDataToken();
     try {
       const response = await fetchImpl(url, { headers, signal: controller.signal });
       if (!response?.ok) {

@@ -131,6 +131,108 @@ function formatGenesisPrediction(oracleDetails, footballEvidence) {
   return lines.join("\n");
 }
 
+
+export function buildFootballPredictionCard(oracleDetails, footballEvidence) {
+  if (!oracleDetails || typeof oracleDetails !== "object" || Array.isArray(oracleDetails) ||
+      !footballEvidence || footballEvidence.predictionAvailable !== true) return null;
+
+  const match = footballEvidence.match && typeof footballEvidence.match === "object"
+    ? footballEvidence.match
+    : {};
+  const homeTeam = String(match.homeTeam || "").trim().slice(0, 100);
+  const awayTeam = String(match.awayTeam || "").trim().slice(0, 100);
+  if (!homeTeam || !awayTeam || homeTeam.toLowerCase() === awayTeam.toLowerCase()) return null;
+
+  const scenarios = Array.isArray(oracleDetails.scenarios)
+    ? oracleDetails.scenarios.filter(item => item && typeof item === "object" && typeof item.outcome === "string")
+      .slice(0, 6).map(item => {
+        const value = Number(item.probability);
+        const probability = Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
+        const impact = ["low", "medium", "high"].includes(String(item.impact || "").toLowerCase())
+          ? String(item.impact).toLowerCase()
+          : null;
+        return { outcome: item.outcome.trim().slice(0, 120), probability, impact };
+      }).filter(item => item.outcome)
+    : [];
+  if (!scenarios.length) return null;
+
+  const findOutcome = pattern => scenarios.find(item => pattern.test(item.outcome));
+  const home = findOutcome(/^(?:home(?: team)? win|home win \(1\)|1)$/i);
+  const draw = findOutcome(/^(?:draw|tie|x)$/i);
+  const away = findOutcome(/^(?:away(?: team)? win|away win \(2\)|2)$/i);
+  let probabilities = null;
+  if (home?.probability !== null && draw?.probability !== null && away?.probability !== null) {
+    const total = home.probability + draw.probability + away.probability;
+    if (Math.abs(total - 1) <= 0.02) {
+      probabilities = { home: home.probability, draw: draw.probability, away: away.probability };
+    }
+  }
+
+  const evidence = footballEvidence.evidence && typeof footballEvidence.evidence === "object"
+    ? footballEvidence.evidence
+    : {};
+  const count = value => {
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 0 && number <= 100 ? number : null;
+  };
+  const samples = evidence.teamSamples && typeof evidence.teamSamples === "object"
+    ? evidence.teamSamples
+    : {};
+  const formValue = value => {
+    const form = Array.isArray(value) ? value.join("") : String(value || "");
+    return /^[WDL]{5}$/i.test(form) ? form.toUpperCase().split("") : null;
+  };
+  const sourceNames = Array.isArray(evidence.sources)
+    ? evidence.sources.map(item => typeof item === "string"
+        ? item
+        : item && typeof item === "object"
+          ? item.name || item.provider || item.source || item.label
+          : "").filter(value => typeof value === "string" && value.trim()).slice(0, 8)
+    : [];
+  const provider = typeof evidence.provider === "string" ? evidence.provider.trim() : "";
+  if (provider && provider !== "Multi-source football evidence") sourceNames.unshift(provider);
+  const confidenceValue = Number(oracleDetails.overallConfidence);
+  const confidence = Number.isFinite(confidenceValue) && confidenceValue >= 0 && confidenceValue <= 1
+    ? confidenceValue
+    : null;
+  const kickoffTime = typeof match.kickoffTime === "string" && Number.isFinite(Date.parse(match.kickoffTime))
+    ? match.kickoffTime
+    : null;
+  const risks = [
+    ...(Array.isArray(oracleDetails.risks) ? oracleDetails.risks : []),
+    ...(Array.isArray(footballEvidence.missingInputs) ? footballEvidence.missingInputs : [])
+  ].filter(value => typeof value === "string" && value.trim()).map(value => value.trim().slice(0, 220));
+  const uniqueRisks = [...new Set(risks)].slice(0, 5);
+
+  return {
+    version: 1,
+    fixture: {
+      homeTeam,
+      awayTeam,
+      competition: String(match.competition || "").trim().slice(0, 120),
+      kickoffTime
+    },
+    form: {
+      home: formValue(evidence.home?.form),
+      away: formValue(evidence.away?.form)
+    },
+    scenarios,
+    probabilities,
+    confidence,
+    evidence: {
+      homeSamples: count(samples.home ?? evidence.home?.matchesPlayed),
+      awaySamples: count(samples.away ?? evidence.away?.matchesPlayed),
+      injuriesChecked: typeof evidence.injuriesChecked === "boolean" ? evidence.injuriesChecked : null,
+      lineupsChecked: typeof evidence.lineupsChecked === "boolean" ? evidence.lineupsChecked : null,
+      oddsAvailable: Boolean(evidence.marketOdds && (
+        typeof evidence.marketOdds !== "object" || Object.keys(evidence.marketOdds).length > 0
+      ))
+    },
+    sources: [...new Set(sourceNames.map(value => value.trim().slice(0, 80)).filter(Boolean))].slice(0, 8),
+    risks: uniqueRisks
+  };
+}
+
 export function createGenesisBrainClient({
   baseUrl = DEFAULT_BRAIN_URL,
   token,
@@ -407,7 +509,10 @@ export function createGenesisBrainClient({
         brainStatus,
         confidence: predictionRequested ? (oracleDetails?.overallConfidence ?? null) : (data.structuredOutput?.confidence ?? null),
         verification: data.verification.passed,
-        oracleDetails
+        oracleDetails,
+        predictionCard: predictionRequested
+          ? buildFootballPredictionCard(oracleDetails, payloadOverrides.footballEvidence)
+          : null
       };
     }
   };

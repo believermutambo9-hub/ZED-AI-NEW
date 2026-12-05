@@ -350,18 +350,19 @@ async function verifyOneArticle(result, options) {
     const metadata = extractArticleMetadata(page.html);
     const similarity = headlineSimilarity(result?.title || "", metadata.title);
     const headlineMatched = Boolean(metadata.title && similarity >= 0.45);
-    const pageRetrieved = metadata.text.length >= 160;
+    const readableTextAvailable = metadata.text.length >= 160;
     return {
       ...result,
       url: page.finalUrl,
       domain: new URL(page.finalUrl).hostname.replace(/^www\./i, ""),
       verification: {
-        status: pageRetrieved && headlineMatched
+        status: readableTextAvailable && headlineMatched
           ? "page_retrieved_headline_matched"
-          : pageRetrieved
+          : readableTextAvailable
             ? "page_retrieved_headline_mismatch"
             : "page_retrieved_insufficient_text",
-        pageRetrieved,
+        pageRetrieved: true,
+        readableTextAvailable,
         headlineMatched,
         headlineSimilarity: Number(similarity.toFixed(2)),
         finalUrl: page.finalUrl,

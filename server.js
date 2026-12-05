@@ -850,7 +850,9 @@ function getCurrentDateForZambia() {
 // ============================================================
 
 function isExplicitWebSearchRequest(message = "") {
-  return /\b(search (the )?web|web search|search online|look up online|find online|browse (the )?web|internet search|on the internet)\b/i.test(
+  // Treat natural research and lookup phrasing as an explicit request for live
+  // sources, without making ordinary questions trigger a web search.
+  return /\\b(?:search(?:\\s+(?:the\\s+)?(?:web|internet|online)|\\s+for)?|web\\s+search|internet\\s+search|look\\s+up(?:\\s+online|\\s+on\\s+(?:the\\s+)?internet)?|find\\s+(?:information|sources|articles)\\s+(?:about|on|for)|find\\s+out\\s+about|research(?:\\s+(?:about|on))?|browse(?:\\s+(?:the\\s+)?web)?)\\b/i.test(
     String(message)
   );
 }

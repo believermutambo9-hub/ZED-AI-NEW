@@ -214,8 +214,11 @@ async function runGenesisBrainSelfTest() {
     }
   });
 
-  const answer = String(result.answer || "").toUpperCase();
-  if (!answer.includes("ZED IS READY")) {
+  // The dispatch client already rejects non-completed or unverified results.
+  // Readiness must confirm a real, verified dispatch, not exact wording from a
+  // probabilistic language model (which can vary even when the brain is healthy).
+  const answer = String(result.answer || "").trim();
+  if (!answer || result.verification !== true) {
     throw new Error("Zed's runtime failed its GENESIS dispatch readiness check.");
   }
 

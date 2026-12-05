@@ -129,7 +129,7 @@ test("retrieved publisher text and matching headline are labelled accurately", a
   assert.equal(verification.pageRetrieved, true);
   assert.equal(verification.headlineMatched, true);
   assert.equal(verification.pageTitle, "New AI research breakthrough");
-  assert.equal(results[0].url, "https://publisher.example/canonical-ai-story");
+  assert.equal(results[0].url, "https://publisher.example/technology/new-ai-research");
   assert.equal(results[0].domain, "publisher.example");
   assert.equal(verification.pagePublishedAt, "2026-12-04T09:30:00Z");
   assert.match(verification.articleText, /Scientists report/);

@@ -171,14 +171,18 @@ function requestHtml(url, address, timeoutMs) {
   });
 }
 
-async function fetchPublisherPage(input, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+async function fetchPublisherPage(input, {
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  resolveHost = resolvePublicHost,
+  requestPage = requestHtml
+} = {}) {
   let current = input;
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
     const validation = validateArticleUrl(current);
     if (!validation.ok) throw new Error(validation.reason);
     const url = validation.url;
-    const address = await resolvePublicHost(url.hostname);
-    const response = await requestHtml(url, address, timeoutMs);
+    const address = await resolveHost(url.hostname, Math.min(timeoutMs, 1800));
+    const response = await requestPage(url, address, timeoutMs);
     if (response.status === 200) return { ...response, finalUrl: url.href };
     if (!response.location || redirect === MAX_REDIRECTS) throw new Error("publisher_redirect_limit");
     const next = new URL(response.location, url);
@@ -332,7 +336,11 @@ export async function verifyArticlePages(results = [], options = {}) {
   const limit = Math.max(0, Math.min(MAX_ARTICLES_PER_SEARCH, Number(options.limit) || MAX_ARTICLES_PER_SEARCH));
   const selected = input.slice(0, limit);
   const verified = await Promise.all(selected.map(result =>
-    verifyOneArticle(result, { timeoutMs: Math.max(1000, Math.min(7000, Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS)) })
+    verifyOneArticle(result, {
+      timeoutMs: Math.max(1000, Math.min(7000, Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS)),
+      resolveHost: options.resolveHost,
+      requestPage: options.requestPage
+    })
   ));
   return [
     ...verified,

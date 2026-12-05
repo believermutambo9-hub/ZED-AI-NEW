@@ -220,7 +220,12 @@ test("publisher page retrieval is bounded, HTTPS-only, and feeds page evidence i
   assert.match(articleVerificationSource, /url\.protocol !== "https:"/);
   assert.match(articleVerificationSource, /resolvePublicHost/);
   assert.match(articleVerificationSource, /isPublicAddress/);
+  assert.match(articleVerificationSource, /export async function resolveSafeArticleUrl/);
+  assert.match(articleVerificationSource, /lookup: \(_hostname, _options, callback\)/);
+  assert.match(articleVerificationSource, /const absoluteTimeout = setTimeout/);
   assert.match(articleVerificationSource, /publisher_page_timeout/);
+  assert.match(webSearchSource, /resolveSafeArticleUrl\(url, \{ timeoutMs: 3500 \}\)/);
+  assert.match(webSearchSource, /workerCount = Math.min\(5, results.length\)/);
   assert.match(server, /Retrieved publisher page excerpt/);
   assert.match(server, /pageRetrieved: Boolean\(source\.verification\?\.pageRetrieved\)/);
 });

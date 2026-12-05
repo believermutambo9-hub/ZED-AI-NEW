@@ -119,6 +119,9 @@ test("real-time voice routes substantive requests through the authenticated Zed 
   assert.match(voiceSource, /async function submitToZedChat\(spokenText\)/);
   assert.match(voiceSource, /window\.zedVoiceSubmitTranscript\(String\(spokenText/);
   assert.match(voiceSource, /name: "zed_chat"/);
+  assert.match(voiceSource, /MANDATORY PREDICTION ROUTING/);
+  assert.match(voiceSource, /For every prediction, forecast, probability, winner, scoreline, betting choice, or sports outcome request/);
+  assert.match(voiceSource, /Never calculate, estimate, guess, or speak a prediction directly from the live voice model/);
   assert.match(voiceSource, /handleToolCalls\(message\.toolCall\.functionCalls,/);
   assert.match(voiceSource, /new WebSocket\(url\)/);
   assert.match(voiceSource, /realtimeInput/);

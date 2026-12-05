@@ -10,6 +10,7 @@ let firebaseAuth = null;
 let GoogleAuthProvider = null;
 let FacebookAuthProvider = null;
 let signInWithPopup = null;
+let linkWithPopup = null;
 let signInWithEmailAndPassword = null;
 let createUserWithEmailAndPassword = null;
 let onAuthStateChanged = null;
@@ -54,6 +55,7 @@ async function initializeFirebase() {
     firebaseAuthModule.FacebookAuthProvider;
   signInWithPopup =
     firebaseAuthModule.signInWithPopup;
+  linkWithPopup = firebaseAuthModule.linkWithPopup;
   signInWithEmailAndPassword =
     firebaseAuthModule.signInWithEmailAndPassword;
   createUserWithEmailAndPassword =
@@ -937,7 +939,7 @@ function renderSettingsPage(page) {
   if (page === "privacy") {
     const user = state.firebaseUser;
     const providers = Array.isArray(user?.providerData)
-      ? user.providerData.map(provider => provider.providerId === "google.com" ? "Google" : provider.providerId === "password" ? "Email and password" : provider.providerId).join(", ")
+      ? user.providerData.map(provider => provider.providerId === "google.com" ? "Google" : provider.providerId === "facebook.com" ? "Facebook" : provider.providerId === "password" ? "Email and password" : provider.providerId).join(", ")
       : "Unknown";
     content.innerHTML = `
       <h2 class="settings-section-title">Privacy &amp; Security</h2>
@@ -1184,6 +1186,13 @@ function renderSettingsPage(page) {
         ${user?.email && !user.emailVerified ? '<button id="zedAccountVerifyEmail" type="button" class="settings-action" style="margin-top:12px">Send verification email</button>' : ""}
       </div>
       <div class="settings-group">
+        <div class="settings-label">Connected sign-in methods</div>
+        <div class="settings-help">Connect Facebook to this existing Zed account. Your account ID, chats and projects stay with this account.</div>
+        ${user?.providerData?.some(provider => provider.providerId === "facebook.com")
+          ? '<div class="settings-help" style="margin-top:10px;color:#269b69">Facebook is connected to this account.</div>'
+          : '<button id="zedAccountLinkFacebook" type="button" class="settings-action" style="margin-top:12px">Connect Facebook</button>'}
+      </div>
+      <div class="settings-group">
         <div class="settings-label">Password</div>
         <div class="settings-help">Send a secure password-reset link to your account email.</div>
         <button id="zedAccountResetPassword" type="button" class="settings-action" style="margin-top:12px" ${user?.email ? "" : "disabled"}>Send password reset</button>
@@ -1216,6 +1225,39 @@ function renderSettingsPage(page) {
         await sendPasswordResetEmail(firebaseAuth, state.firebaseUser.email);
         if (status) status.textContent = "Password-reset email sent. Check your inbox.";
       } catch (error) { if (status) status.textContent = error.message || "Password-reset email could not be sent."; }
+    });
+    content.querySelector("#zedAccountLinkFacebook")?.addEventListener("click", async event => {
+      const button = event.currentTarget;
+      const status = content.querySelector("#zedAccountStatus");
+      try {
+        if (!state.firebaseUser || !linkWithPopup || !FacebookAuthProvider) {
+          throw new Error("Please sign in with Google again before connecting Facebook.");
+        }
+        button.disabled = true;
+        button.textContent = "Connecting Facebook…";
+        if (status) status.textContent = "Complete the Facebook authorization window to connect your accounts.";
+        const provider = new FacebookAuthProvider();
+        provider.addScope("email");
+        const result = await linkWithPopup(state.firebaseUser, provider);
+        state.firebaseUser = result.user;
+        renderSettingsPage("account");
+        const refreshedStatus = content.querySelector("#zedAccountStatus");
+        if (refreshedStatus) refreshedStatus.textContent = "Facebook successfully connected to your existing Zed account.";
+      } catch (error) {
+        console.error("Facebook account linking error:", error);
+        const messages = {
+          "auth/provider-already-linked": "A Facebook account is already connected to this Zed account.",
+          "auth/credential-already-in-use": "That Facebook account is already connected to another Zed account. No accounts were merged.",
+          "auth/popup-blocked": "Your browser blocked the Facebook window. Allow pop-ups for Zed and try again.",
+          "auth/popup-closed-by-user": "Facebook authorization was closed before linking finished."
+        };
+        if (status) status.textContent = messages[error?.code] || error?.message || "Facebook could not be connected. Your existing account has not been changed.";
+      } finally {
+        if (button?.isConnected) {
+          button.disabled = false;
+          button.textContent = "Connect Facebook";
+        }
+      }
     });
     return;
   }
@@ -1710,7 +1752,7 @@ function getSocialAuthErrorMessage(error, providerName) {
   const messages = {
     "auth/popup-closed-by-user": "The sign-in window was closed before completing. Please try again.",
     "auth/popup-blocked": "Your browser blocked the sign-in window. Allow pop-ups for Zed and try again.",
-    "auth/account-exists-with-different-credential": "An account already exists with this email using another sign-in method. Sign in with that method first.",
+    "auth/account-exists-with-different-credential": "An account already exists with this email. Sign in with Google, then open Settings → Account and choose Connect Facebook.",
     "auth/operation-not-allowed": providerName + " sign-in is not enabled in Firebase yet.",
     "auth/unauthorized-domain": "This Zed staging domain is not yet authorized in Firebase Authentication.",
     "auth/invalid-credential": "Facebook could not verify this sign-in. Check the Facebook provider setup and try again."

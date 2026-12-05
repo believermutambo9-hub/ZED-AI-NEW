@@ -328,7 +328,8 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
             dateLabel: String(item?.dateLabel || "").slice(0, 80),
             indexedAt: String(item?.indexedAt || "").slice(0, 80),
             provider: String(item?.provider || "").slice(0, 80),
-            source: String(item?.source || item?.domain || "").slice(0, 120),
+            source: String(item?.domain || extractDomain(item?.url || "") || "").slice(0, 120),
+            sourceLabel: String(item?.source || "").slice(0, 120),
             verification: item?.verification ? {
               status: String(item.verification.status || "").slice(0, 80),
               pageRetrieved: Boolean(item.verification.pageRetrieved),
@@ -357,7 +358,8 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
             dateLabel: String(item?.dateLabel || "").slice(0, 80),
             indexedAt: String(item?.indexedAt || "").slice(0, 80),
             provider: String(item?.provider || "").slice(0, 80),
-            source: String(item?.source || item?.domain || "").slice(0, 120),
+            source: String(item?.domain || extractDomain(item?.url || "") || "").slice(0, 120),
+            sourceLabel: String(item?.source || "").slice(0, 120),
             verification: item?.verification ? {
               status: String(item.verification.status || "").slice(0, 80),
               pageRetrieved: Boolean(item.verification.pageRetrieved),
@@ -3650,7 +3652,7 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
                   return url
                     ? {
                         title: cleanText(source.title || source.source || "Web source").slice(0, 300),
-                        source: cleanText(source.source || source.domain || "").slice(0, 160),
+                        source: cleanText(source.domain || extractDomain(source.url || "") || source.source || "").slice(0, 160),
                         published: cleanText(source.published || source.pubDate || source.date || "").slice(0, 100),
                         verificationStatus: String(source.verification?.status || "not_checked").slice(0, 80),
                         pageRetrieved: Boolean(source.verification?.pageRetrieved),

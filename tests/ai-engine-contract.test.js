@@ -199,7 +199,8 @@ test("web search limits slow fallback calls and avoids redundant primary news re
   assert.match(webSearchSource, /async function fetchText\([\s\S]*?timeoutMs = FETCH_TIMEOUT/);
   assert.match(webSearchSource, /await fetchText\(url, \{\}, 3000\)/);
   assert.match(webSearchSource, /searchGoogleNews\(query, recentRequest, todayRequest\),\s*searchBingNews\(query, recentRequest, todayRequest\)/);
-  assert.match(webSearchSource, /DuckDuckGo remains available as a\\s+secondary fallback/);
+  assert.ok(webSearchSource.includes("DuckDuckGo remains available as a"));
+  assert.ok(webSearchSource.includes("secondary fallback for rewritten queries"));
 });
 
 test("source panel displays publisher-page retrieval status without overstating claim verification", () => {

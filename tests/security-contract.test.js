@@ -1005,7 +1005,7 @@ test("general current-news prompts do not receive football-specific intelligence
   assert.match(server, /Verified article pages available to this response: \$\{currentNewsEvidenceCount\}/);
   assert.match(server, /state plainly that only three of five passed the page checks/);
   assert.match(server, /clickable Markdown link using its exact supplied article URL/);
-  assert.match(server, /A matching headline does not prove the story claims/);
+  assert.match(server, /A matching headline proves neither the story's factual claims/);
   assert.match(server, /currentNewsOutputContract,/);
 });
 

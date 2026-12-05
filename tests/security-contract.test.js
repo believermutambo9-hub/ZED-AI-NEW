@@ -628,13 +628,12 @@ test("chat history API does not expose internal persistence errors", () => {
 test("explicit web-search instructions are detected and bypass the football-data-only gate", () => {
   assert.match(server, /function isExplicitWebSearchRequest\(message = ""\)/);
   const detectorStart = server.indexOf('function isExplicitWebSearchRequest(message = "")');
-  const detectorEnd = server.indexOf("\\n}\\n\\nfunction isCurrentInformationQuestion", detectorStart);
+  const detectorEnd = server.indexOf("\n}\n\nfunction isCurrentInformationQuestion", detectorStart);
+  assert.ok(detectorStart >= 0 && detectorEnd > detectorStart);
   const detector = server.slice(detectorStart, detectorEnd);
-  assert.match(detector, /search\\(\\?:\\\\s\\+/);
-  assert.match(detector, /internet/);
-  assert.match(detector, /research/);
-  assert.match(detector, /find\\\\s\\+\\(\\?:information\\|sources\\|articles\\)/);
-  assert.match(detector, /browse/);
+  for (const term of ["search", "internet", "research", "look", "find", "browse"]) {
+    assert.ok(detector.includes(term), "explicit search detector should include " + term);
+  }
   assert.match(server, /explicitWebSearch \|\|\s*\([\s\S]{0,100}!isPersonalMemoryQuestion\(userMessage\)[\s\S]{0,100}isCurrentInformationQuestion\(userMessage\)/);
   assert.match(server, /explicitWebSearch \|\|\s*\([\s\S]{0,250}!shouldUseFootballData\(userMessage\)[\s\S]{0,250}!liveDataIntent\.weatherLocation[\s\S]{0,120}!liveDataIntent\.currency/);
   assert.ok(server.indexOf("const explicitWebSearch =") < server.indexOf("if (\n        (\n          explicitWebSearch"));

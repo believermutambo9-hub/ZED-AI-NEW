@@ -3596,6 +3596,10 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
         "assistant",
         assistantAnswer
       );
+      const savedAssistantMessage = conversation.messages[conversation.messages.length - 1];
+      if (isFootballPrediction && result.predictionCard && savedAssistantMessage?.role === "assistant") {
+        savedAssistantMessage.predictionCard = result.predictionCard;
+      }
 
       const chatPersistence =
         await persistConversation(
@@ -3629,6 +3633,10 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
           footballUsed,
 
         footballMode,
+
+        predictionCard: isFootballPrediction && result.predictionCard
+          ? result.predictionCard
+          : null,
 
         conversationId:
           conversation.id,

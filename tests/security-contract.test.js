@@ -996,6 +996,17 @@ test("GENESIS web and news tools preserve source, date and provider provenance",
 });
 
 
+test("general current-news prompts do not receive football-specific intelligence and enforce count and article links", () => {
+  assert.match(server, /const currentInformation = searchData && \(!isFootballRequest \|\| isFootballNews\)/);
+  assert.match(server, /const newsIntelligence =\s*searchData && isFootballNews/);
+  assert.match(server, /const currentNewsEvidenceCount = Array\.isArray\(searchData\?\.results\)/);
+  assert.match(server, /Verified article pages available to this response: \$\{currentNewsEvidenceCount\}/);
+  assert.match(server, /state plainly that only three of five passed the page checks/);
+  assert.match(server, /clickable Markdown link using its exact supplied article URL/);
+  assert.match(server, /A matching headline does not prove the story claims/);
+  assert.match(server, /currentNewsOutputContract,/);
+});
+
 test("GENESIS provider status includes API-Football readiness and configured alternatives", () => {
   assert.match(server, /intelligence: getFootballIntelligenceStatus\(\)/);
   assert.match(server, /configuredProviders: getFootballProviderStatus\(\)/);

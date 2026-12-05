@@ -108,7 +108,7 @@ async function resolvePublicHost(hostname, timeoutMs = 1800) {
   }
 }
 
-function requestHtml(url, address, timeoutMs) {
+function requestHtml(url, address, timeoutMs, { readBody = true } = {}) {
   return new Promise((resolve, reject) => {
     const request = https.request({
       protocol: "https:",
@@ -136,6 +136,11 @@ function requestHtml(url, address, timeoutMs) {
       if (status !== 200) {
         response.resume();
         reject(new Error("publisher_http_" + status));
+        return;
+      }
+      if (!readBody) {
+        response.resume();
+        resolve({ status, contentType });
         return;
       }
       if (!contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
@@ -171,6 +176,35 @@ function requestHtml(url, address, timeoutMs) {
   });
 }
 
+export async function resolveSafeArticleUrl(input, {
+  timeoutMs = 3500,
+  resolveHost = resolvePublicHost,
+  requestPage = requestHtml
+} = {}) {
+  let current = input;
+  for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
+    const validation = validateArticleUrl(current);
+    if (!validation.ok) return { ok: false, reason: validation.reason };
+    const url = validation.url;
+    try {
+      const address = await resolveHost(url.hostname, Math.min(timeoutMs, 1800));
+      const response = await requestPage(url, address, timeoutMs, { readBody: false });
+      if (response.status === 200) return { ok: true, url: url.href };
+      if (![301, 302, 303, 307, 308].includes(response.status) ||
+          !response.location || redirect === MAX_REDIRECTS) {
+        return { ok: false, reason: "publisher_redirect_limit" };
+      }
+      const next = new URL(response.location, url);
+      const nextValidation = validateArticleUrl(next.href);
+      if (!nextValidation.ok) return { ok: false, reason: "unsafe_publisher_redirect" };
+      current = nextValidation.url.href;
+    } catch (error) {
+      return { ok: false, reason: String(error?.message || "publisher_redirect_failed").slice(0, 80) };
+    }
+  }
+  return { ok: false, reason: "publisher_redirect_limit" };
+}
+
 async function fetchPublisherPage(input, {
   timeoutMs = DEFAULT_TIMEOUT_MS,
   resolveHost = resolvePublicHost,
@@ -182,7 +216,7 @@ async function fetchPublisherPage(input, {
     if (!validation.ok) throw new Error(validation.reason);
     const url = validation.url;
     const address = await resolveHost(url.hostname, Math.min(timeoutMs, 1800));
-    const response = await requestPage(url, address, timeoutMs);
+    const response = await requestPage(url, address, timeoutMs, { readBody: true });
     if (response.status === 200) return { ...response, finalUrl: url.href };
     if (!response.location || redirect === MAX_REDIRECTS) throw new Error("publisher_redirect_limit");
     const next = new URL(response.location, url);

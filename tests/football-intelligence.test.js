@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import {
   collectFootballEvidence,
   extractMatchWinnerOdds,
+  getApiFootballSafetyBudget,
   getFootballIntelligenceStatus,
   getUpcomingTeamFixture,
-  normalizeFootballName
+  importHistoricalFootballSeason,
+  normalizeFootballName,
+  reserveApiFootballQuota
 } from "../features/football-intelligence.js";
 
 // These tests explicitly exercise the retained API-Football adapter; production keeps it paused by default.
@@ -390,4 +393,89 @@ test("ACE evidence accepts a separately verified API-Football fixture without H2
   assert.equal(evidence.fixture?.awayTeam, "Chelsea FC");
   assert.ok(requests.every(request => !request.searchParams.has("next")));
   assert.ok(requests.some(request => request.pathname.endsWith("/fixtures/headtohead")));
+});
+
+test("API-Football quota safety enforces durable daily and per-minute budgets", async () => {
+  const originalDaily = process.env.API_FOOTBALL_DAILY_REQUEST_LIMIT;
+  const originalMinute = process.env.API_FOOTBALL_PER_MINUTE_LIMIT;
+  process.env.API_FOOTBALL_DAILY_REQUEST_LIMIT = "2";
+  process.env.API_FOOTBALL_PER_MINUTE_LIMIT = "5";
+  const records = new Map();
+  const db = {
+    collection(name) {
+      assert.equal(name, "zedFootballProviderUsage");
+      return { doc: id => ({ id }) };
+    },
+    async runTransaction(callback) {
+      return callback({
+        async get(ref) {
+          const value = records.get(ref.id);
+          return { exists: Boolean(value), data: () => value };
+        },
+        set(ref, value) { records.set(ref.id, { ...(records.get(ref.id) || {}), ...value }); }
+      });
+    }
+  };
+  const now = new Date("2026-12-05T15:00:00.000Z");
+  try {
+    assert.deepEqual(getApiFootballSafetyBudget(), { daily: 2, perMinute: 5 });
+    await reserveApiFootballQuota({ db, now });
+    await reserveApiFootballQuota({ db, now });
+    await assert.rejects(reserveApiFootballQuota({ db, now }), error => error.code === "FOOTBALL_PROVIDER_DAILY_QUOTA");
+  } finally {
+    if (originalDaily === undefined) delete process.env.API_FOOTBALL_DAILY_REQUEST_LIMIT;
+    else process.env.API_FOOTBALL_DAILY_REQUEST_LIMIT = originalDaily;
+    if (originalMinute === undefined) delete process.env.API_FOOTBALL_PER_MINUTE_LIMIT;
+    else process.env.API_FOOTBALL_PER_MINUTE_LIMIT = originalMinute;
+  }
+});
+
+test("API-Football quota guard enforces the per-minute budget", async () => {
+  const originalDaily = process.env.API_FOOTBALL_DAILY_REQUEST_LIMIT;
+  const originalMinute = process.env.API_FOOTBALL_PER_MINUTE_LIMIT;
+  process.env.API_FOOTBALL_DAILY_REQUEST_LIMIT = "10";
+  process.env.API_FOOTBALL_PER_MINUTE_LIMIT = "1";
+  const records = new Map();
+  const db = {
+    collection: () => ({ doc: id => ({ id }) }),
+    async runTransaction(callback) {
+      return callback({
+        async get(ref) {
+          const value = records.get(ref.id);
+          return { exists: Boolean(value), data: () => value };
+        },
+        set(ref, value) { records.set(ref.id, { ...(records.get(ref.id) || {}), ...value }); }
+      });
+    }
+  };
+  const now = new Date("2026-12-05T15:00:00.000Z");
+  try {
+    await reserveApiFootballQuota({ db, now });
+    await assert.rejects(reserveApiFootballQuota({ db, now }), error => error.code === "FOOTBALL_PROVIDER_RATE_LIMIT");
+  } finally {
+    if (originalDaily === undefined) delete process.env.API_FOOTBALL_DAILY_REQUEST_LIMIT;
+    else process.env.API_FOOTBALL_DAILY_REQUEST_LIMIT = originalDaily;
+    if (originalMinute === undefined) delete process.env.API_FOOTBALL_PER_MINUTE_LIMIT;
+    else process.env.API_FOOTBALL_PER_MINUTE_LIMIT = originalMinute;
+  }
+});
+
+test("historical API-Football imports are blocked while the provider is paused", async () => {
+  const originalEnabled = process.env.API_FOOTBALL_ENABLED;
+  const originalKey = process.env.API_FOOTBALL_KEY;
+  delete process.env.API_FOOTBALL_ENABLED;
+  process.env.API_FOOTBALL_KEY = "paused-test-key";
+  let calls = 0;
+  try {
+    await assert.rejects(importHistoricalFootballSeason({
+      leagueId: 39, season: 2026, maxPages: 1,
+      fetchImpl: async () => { calls += 1; return { ok: true, json: async () => ({ response: [] }) }; }
+    }), error => error.code === "FOOTBALL_PROVIDER_PAUSED");
+    assert.equal(calls, 0);
+  } finally {
+    if (originalEnabled === undefined) delete process.env.API_FOOTBALL_ENABLED;
+    else process.env.API_FOOTBALL_ENABLED = originalEnabled;
+    if (originalKey === undefined) delete process.env.API_FOOTBALL_KEY;
+    else process.env.API_FOOTBALL_KEY = originalKey;
+  }
 });

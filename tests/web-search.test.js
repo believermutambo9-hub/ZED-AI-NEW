@@ -107,6 +107,16 @@ test("limits broad football news fan-out while retaining African and internation
   assert.ok(selected.some(value => /international soccer national team/i.test(value)));
 });
 
+test("broad technology news searches cover distinct current technology sectors", () => {
+  const variants = buildNewsSearchVariants("latest technology news");
+  const selected = selectSearchExecutionVariants(variants, { broadNews: true, footballNews: false });
+  assert.equal(selected.length, 4);
+  assert.ok(selected.some(value => /artificial intelligence AI security/i.test(value)));
+  assert.ok(selected.some(value => /semiconductor chip manufacturing/i.test(value)));
+  assert.ok(selected.some(value => /corporate governance/i.test(value)));
+  assert.ok(selected.some(value => /green technology climate/i.test(value)));
+});
+
 test("limits ordinary recent-news searches to three focused variants", () => {
   const variants = buildNewsSearchVariants("latest Zambia technology news");
   const selected = selectSearchExecutionVariants(variants, { broadNews: false, footballNews: false });

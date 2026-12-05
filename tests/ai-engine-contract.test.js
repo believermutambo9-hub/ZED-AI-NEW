@@ -228,6 +228,7 @@ test("publisher page retrieval is bounded, HTTPS-only, and feeds page evidence i
   assert.match(webSearchSource, /workerCount = Math.min\(5, results.length\)/);
   assert.match(server, /Retrieved publisher page excerpt/);
   assert.match(server, /pageRetrieved: Boolean\(source\.verification\?\.pageRetrieved\)/);
+  assert.match(server, /readableTextAvailable: Boolean\(source\.verification\?\.readableTextAvailable\)/);
 });
 
 test("current information requires direct article links and separates publication from event dates", async () => {

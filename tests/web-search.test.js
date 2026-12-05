@@ -12,7 +12,8 @@ import {
   isClearlyAmericanFootballResult,
   getSearchProviderStatus,
   deduplicateResults,
-  isGenericNewsLandingPage
+  isGenericNewsLandingPage,
+  getWebSearchContext
 } from "../web-search.js";
 
 test("normalizes Tavily results into Zed's common evidence shape", () => {
@@ -175,4 +176,18 @@ test("global football news variants include African and international associatio
   const variants = buildNewsSearchVariants("today's football news");
   assert.ok(variants.some(value => /CAF AFCON African football/i.test(value)));
   assert.ok(variants.some(value => /international soccer national team/i.test(value)));
+});
+
+
+test("web search context enforces the actual verified article count", () => {
+  const context = getWebSearchContext({
+    resultCount: 2,
+    results: [
+      { title: "Story one", url: "https://publisher.example/one", verification: { status: "page_retrieved_headline_matched" } },
+      { title: "Story two", url: "https://publisher.example/two", verification: { status: "page_retrieved_headline_matched" } }
+    ]
+  });
+  assert.match(context, /Verified publisher-page-matched article count: 2/);
+  assert.match(context, /If the user asks for five and only two records are present, explicitly say that only two article pages passed/);
+  assert.match(context, /Do not invent, infer, pad, or add stories/);
 });

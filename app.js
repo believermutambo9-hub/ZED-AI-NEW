@@ -1237,7 +1237,6 @@ function renderSettingsPage(page) {
         button.textContent = "Connecting Facebook…";
         if (status) status.textContent = "Complete the Facebook authorization window to connect your accounts.";
         const provider = new FacebookAuthProvider();
-        provider.addScope("email");
         const result = await linkWithPopup(state.firebaseUser, provider);
         state.firebaseUser = result.user;
         renderSettingsPage("account");
@@ -1249,7 +1248,8 @@ function renderSettingsPage(page) {
           "auth/provider-already-linked": "A Facebook account is already connected to this Zed account.",
           "auth/credential-already-in-use": "That Facebook account is already connected to another Zed account. No accounts were merged.",
           "auth/popup-blocked": "Your browser blocked the Facebook window. Allow pop-ups for Zed and try again.",
-          "auth/popup-closed-by-user": "Facebook authorization was closed before linking finished."
+          "auth/popup-closed-by-user": "Facebook authorization was closed before linking finished.",
+          "auth/account-exists-with-different-credential": "This Facebook login is already registered separately. Sign out of Zed, sign in using Facebook once, then sign out and sign in with Google. Contact support before merging accounts; Zed will not overwrite your existing chats."
         };
         if (status) status.textContent = messages[error?.code] || error?.message || "Facebook could not be connected. Your existing account has not been changed.";
       } finally {
@@ -1600,7 +1600,6 @@ function setupAuthButtons() {
       showAuthMessage("");
       facebookLogin.disabled = true;
       const provider = new FacebookAuthProvider();
-      provider.addScope("email");
       await signInWithPopup(firebaseAuth, provider);
     } catch (error) {
       console.error("Facebook login error:", error);

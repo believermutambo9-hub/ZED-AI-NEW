@@ -160,7 +160,12 @@ function requestHtml(url, address, timeoutMs) {
       }));
       response.on("error", reject);
     });
+    const absoluteTimeout = setTimeout(
+      () => request.destroy(new Error("publisher_page_timeout")),
+      timeoutMs
+    );
     request.setTimeout(timeoutMs, () => request.destroy(new Error("publisher_page_timeout")));
+    request.on("close", () => clearTimeout(absoluteTimeout));
     request.on("error", reject);
     request.end();
   });

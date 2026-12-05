@@ -7,6 +7,7 @@ const server = await readFile(new URL("../server.js", import.meta.url), "utf8");
 const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const appSource = await readFile(new URL("../app.js", import.meta.url), "utf8");
 const webSearchSource = await readFile(new URL("../web-search.js", import.meta.url), "utf8");
+const articleVerificationSource = await readFile(new URL("../features/article-verification.js", import.meta.url), "utf8");
 const interfaceHtml = await readFile(new URL("../interface.html", import.meta.url), "utf8");
 const voiceSource = await readFile(new URL("../voice-mode.js", import.meta.url), "utf8");
 const voiceCss = await readFile(new URL("../voice-mode.css", import.meta.url), "utf8");
@@ -206,8 +207,21 @@ test("source panel displays publisher-page retrieval status without overstating 
   assert.match(appSource, /page_retrieved_headline_matched/);
   assert.match(appSource, /claims not independently corroborated/);
   assert.match(webSearchSource, /verifyArticlePages\(finalResults\)/);
-  assert.match(webSearchSource, /Publisher page successfully retrieved/);
+  assert.match(webSearchSource, /Publisher page retrieved/);
   assert.match(webSearchSource, /Retrieved publisher page excerpt/);
+});
+
+test("publisher page retrieval is bounded, HTTPS-only, and feeds page evidence into Zed", () => {
+  assert.match(webSearchSource, /verifyArticlePages\(finalResults\)/);
+  assert.match(articleVerificationSource, /MAX_ARTICLES_PER_SEARCH = 5/);
+  assert.match(articleVerificationSource, /MAX_HTML_BYTES = 1024 \* 1024/);
+  assert.match(articleVerificationSource, /MAX_REDIRECTS = 3/);
+  assert.match(articleVerificationSource, /url\.protocol !== "https:"/);
+  assert.match(articleVerificationSource, /resolvePublicHost/);
+  assert.match(articleVerificationSource, /isPublicAddress/);
+  assert.match(articleVerificationSource, /publisher_page_timeout/);
+  assert.match(server, /Retrieved publisher page excerpt/);
+  assert.match(server, /pageRetrieved: Boolean\(source\.verification\?\.pageRetrieved\)/);
 });
 
 test("current information requires direct article links and separates publication from event dates", async () => {

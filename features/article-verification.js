@@ -347,6 +347,8 @@ async function verifyOneArticle(result, options) {
     const pageRetrieved = metadata.text.length >= 160;
     return {
       ...result,
+      url: page.finalUrl,
+      domain: new URL(page.finalUrl).hostname.replace(/^www\./i, ""),
       verification: {
         status: pageRetrieved && headlineMatched
           ? "page_retrieved_headline_matched"

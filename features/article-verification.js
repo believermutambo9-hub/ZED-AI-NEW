@@ -108,6 +108,15 @@ async function resolvePublicHost(hostname, timeoutMs = 1800) {
   }
 }
 
+async function getPinnedPublicAddress(hostname, resolver, timeoutMs) {
+  const address = await resolver(hostname, timeoutMs);
+  if (!address || !isPublicAddress(address.address) ||
+      ![4, 6].includes(address.family)) {
+    throw new Error("Host did not resolve exclusively to public addresses");
+  }
+  return address;
+}
+
 function requestHtml(url, address, timeoutMs, { readBody = true } = {}) {
   return new Promise((resolve, reject) => {
     const request = https.request({
@@ -187,7 +196,7 @@ export async function resolveSafeArticleUrl(input, {
     if (!validation.ok) return { ok: false, reason: validation.reason };
     const url = validation.url;
     try {
-      const address = await resolveHost(url.hostname, Math.min(timeoutMs, 1800));
+      const address = await getPinnedPublicAddress(url.hostname, resolveHost, Math.min(timeoutMs, 1800));
       const response = await requestPage(url, address, timeoutMs, { readBody: false });
       if (response.status === 200) return { ok: true, url: url.href };
       if (![301, 302, 303, 307, 308].includes(response.status) ||
@@ -215,7 +224,7 @@ async function fetchPublisherPage(input, {
     const validation = validateArticleUrl(current);
     if (!validation.ok) throw new Error(validation.reason);
     const url = validation.url;
-    const address = await resolveHost(url.hostname, Math.min(timeoutMs, 1800));
+    const address = await getPinnedPublicAddress(url.hostname, resolveHost, Math.min(timeoutMs, 1800));
     const response = await requestPage(url, address, timeoutMs, { readBody: true });
     if (response.status === 200) return { ...response, finalUrl: url.href };
     if (!response.location || redirect === MAX_REDIRECTS) throw new Error("publisher_redirect_limit");

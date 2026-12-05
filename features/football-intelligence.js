@@ -4,7 +4,8 @@ import { archiveHistoricalFixtures, getArchivedTeamMatches, getHistoricalImportS
 import {
   getEspnScoreboard,
   getFootballDataMatches,
-  getFootballProviderStatus
+  getFootballProviderStatus,
+  resolveFootballDataToken
 } from "./football-providers.js";
 
 const API_FOOTBALL_BASE = "https://v3.football.api-sports.io";
@@ -104,7 +105,7 @@ export function getFootballIntelligenceStatus() {
     apiFootballSafetyBudget: getApiFootballSafetyBudget(),
     alternativeProviders: ["ESPN", "Football-data.org"],
     providerStatus: getFootballProviderStatus(),
-    footballDataConfigured: Boolean(process.env.FOOTBALL_DATA_API_TOKEN),
+    footballDataConfigured: Boolean(resolveFootballDataToken()),
     firestoreClientInitialized: firestoreAvailable,
     fallback: "Zed evidence-limited baseline with explicit low-confidence disclosure"
   };
@@ -689,7 +690,7 @@ const FOOTBALL_DATA_COMPETITIONS = String(process.env.FOOTBALL_DATA_COMPETITIONS
   .split(",").map(value => value.trim()).filter(value => /^[A-Z0-9_]+$/i.test(value)).slice(0, 8);
 
 async function collectFootballDataEvidence(homeTeam, awayTeam, fetchImpl) {
-  if (!process.env.FOOTBALL_DATA_API_TOKEN || !FOOTBALL_DATA_COMPETITIONS.length) return null;
+  if (!resolveFootballDataToken() || !FOOTBALL_DATA_COMPETITIONS.length) return null;
   const now = new Date();
   const dateFrom = new Date(now.getTime() - 42 * 86400000).toISOString().slice(0, 10);
   const dateTo = new Date(now.getTime() + 14 * 86400000).toISOString().slice(0, 10);
@@ -982,7 +983,7 @@ async function getConfiguredProviderTeamFixture(teamName, options = {}) {
   const candidates = [];
 
   const footballDataLoader = options.getFootballDataMatches || getFootballDataMatches;
-  const footballDataConfigured = Boolean(options.footballDataConfigured || options.getFootballDataMatches || process.env.FOOTBALL_DATA_API_TOKEN);
+  const footballDataConfigured = Boolean(options.footballDataConfigured || options.getFootballDataMatches || resolveFootballDataToken());
   if (footballDataConfigured) {
     const competitions = Array.isArray(options.footballDataCompetitions) && options.footballDataCompetitions.length
       ? options.footballDataCompetitions

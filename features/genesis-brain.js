@@ -146,7 +146,9 @@ export function buildFootballPredictionCard(oracleDetails, footballEvidence) {
   const scenarios = Array.isArray(oracleDetails.scenarios)
     ? oracleDetails.scenarios.filter(item => item && typeof item === "object" && typeof item.outcome === "string")
       .slice(0, 6).map(item => {
-        const value = Number(item.probability);
+        const value = item.probability === null || item.probability === undefined || item.probability === ""
+          ? Number.NaN
+          : Number(item.probability);
         const probability = Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
         const impact = ["low", "medium", "high"].includes(String(item.impact || "").toLowerCase())
           ? String(item.impact).toLowerCase()
@@ -161,7 +163,8 @@ export function buildFootballPredictionCard(oracleDetails, footballEvidence) {
   const draw = findOutcome(/^(?:draw|tie|x)$/i);
   const away = findOutcome(/^(?:away(?: team)? win|away win \(2\)|2)$/i);
   let probabilities = null;
-  if (home?.probability !== null && draw?.probability !== null && away?.probability !== null) {
+  if (home && draw && away &&
+      [home, draw, away].every(item => item.probability !== null)) {
     const total = home.probability + draw.probability + away.probability;
     if (Math.abs(total - 1) <= 0.02) {
       probabilities = { home: home.probability, draw: draw.probability, away: away.probability };
@@ -172,6 +175,7 @@ export function buildFootballPredictionCard(oracleDetails, footballEvidence) {
     ? footballEvidence.evidence
     : {};
   const count = value => {
+    if (value === null || value === undefined || value === "") return null;
     const number = Number(value);
     return Number.isInteger(number) && number >= 0 && number <= 100 ? number : null;
   };
@@ -191,7 +195,9 @@ export function buildFootballPredictionCard(oracleDetails, footballEvidence) {
     : [];
   const provider = typeof evidence.provider === "string" ? evidence.provider.trim() : "";
   if (provider && provider !== "Multi-source football evidence") sourceNames.unshift(provider);
-  const confidenceValue = Number(oracleDetails.overallConfidence);
+  const confidenceValue = oracleDetails.overallConfidence === null || oracleDetails.overallConfidence === undefined
+    ? Number.NaN
+    : Number(oracleDetails.overallConfidence);
   const confidence = Number.isFinite(confidenceValue) && confidenceValue >= 0 && confidenceValue <= 1
     ? confidenceValue
     : null;

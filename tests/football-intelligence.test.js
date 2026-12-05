@@ -126,6 +126,32 @@ test("RapidAPI fallback uses its matching host and credential header", async () 
   }
 });
 
+test("Football-data.org evidence collector honours the existing Render token alias", async () => {
+  const names = ["API_FOOTBALL_ENABLED", "API_FOOTBALL_KEY", "RAPIDAPI_KEY", "FOOTBALL_DATA_API_TOKEN", "FOOTBALLDATA_IO_API_KEY"];
+  const original = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  try {
+    delete process.env.API_FOOTBALL_ENABLED;
+    delete process.env.API_FOOTBALL_KEY;
+    delete process.env.RAPIDAPI_KEY;
+    delete process.env.FOOTBALL_DATA_API_TOKEN;
+    process.env.FOOTBALLDATA_IO_API_KEY = "render-alias-test-token";
+    const evidence = await collectFootballEvidence({
+      homeTeam: "Arsenal",
+      awayTeam: "Chelsea",
+      fetchImpl: async () => { throw new Error("Network should not be reached without quota storage"); },
+      cache: false
+    });
+    assert.equal(evidence.providerConfigured, true);
+    assert.ok(evidence.sources.includes("Football-data.org"));
+    assert.ok(!evidence.missingInputs.includes("API-Football is paused; ESPN and Football-data.org evidence could not be retrieved."));
+  } finally {
+    for (const name of names) {
+      if (original[name] === undefined) delete process.env[name];
+      else process.env[name] = original[name];
+    }
+  }
+});
+
 test("team names are normalized without accents or common club suffixes", () => {
   assert.equal(normalizeFootballName("Atlético de Madrid C.F."), "atletico de madrid");
 });

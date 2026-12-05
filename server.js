@@ -353,6 +353,9 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
       }
       case "zed_football_lookup": {
         if (!query) return res.status(400).json({ ok: false, error: "A football query is required." });
+        if (getFootballRequestType(query) === "prediction") {
+          throw new Error("Prediction requests must use the structured football evidence supplied to GENESIS. This lookup only returns factual football data.");
+        }
         let data;
         if (detectFootballTeam(query)) data = await footballTeamFeature(query);
         else if (detectFootballLeague(query)) data = await footballLeagueFeature(query);
@@ -3157,7 +3160,7 @@ app.post(
       // Zed's integrated football analysis handles next-fixture predictions. Do not call the older
       // ESPN-only team endpoint first; that endpoint currently returns 403 on staging.
       // Football headlines are web-research requests, not scoreboard requests.
-      if (footballDataRequest && !footballPredictionIntent && !footballNewsRequest) {
+      if (footballDataRequest && footballMode !== "prediction" && !footballNewsRequest) {
         try {
           const team = detectFootballTeam(userMessage);
           const league = detectFootballLeague(userMessage);

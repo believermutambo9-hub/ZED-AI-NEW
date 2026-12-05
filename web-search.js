@@ -1,4 +1,4 @@
-import { verifyArticlePages } from "./features/article-verification.js";
+import { resolveSafeArticleUrl, verifyArticlePages } from "./features/article-verification.js";
 
 // web-search.js
 // Reliable web/news search engine for Zed
@@ -130,41 +130,40 @@ async function resolveNewsAggregatorUrl(url = "") {
   if (host === "bing.com") {
     const destination = parsed.searchParams.get("url") || parsed.searchParams.get("u");
     if (destination) {
-      const resolved = normalizeUrl(destination);
-      return isDirectArticleUrl(resolved) ? resolved : "";
+      const candidate = normalizeUrl(destination);
+      if (!isDirectArticleUrl(candidate)) return "";
+      const resolved = await resolveSafeArticleUrl(candidate, { timeoutMs: 3500 });
+      return resolved.ok && isDirectArticleUrl(resolved.url) ? resolved.url : "";
     }
   }
   if (host !== "news.google.com" && host !== "bing.com") return normalizeUrl(url);
 
-  // Follow only known search-provider wrappers; accept the final publisher
-  // URL only when the redirect chain actually reaches an article-level host.
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6500);
-  try {
-    const response = await fetch(url, {
-      method: "GET",
-      redirect: "follow",
-      signal: controller.signal,
-      headers: { "User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml" }
-    });
-    const finalUrl = normalizeUrl(response.url || "");
-    try { await response.body?.cancel(); } catch { /* response body is not needed */ }
-    return isDirectArticleUrl(finalUrl) ? finalUrl : "";
-  } catch {
-    return "";
-  } finally {
-    clearTimeout(timer);
-  }
+  // Resolve only known provider wrappers. Every redirect hop is checked for
+  // HTTPS, public DNS addresses and safe ports before a pinned-IP request.
+  const resolved = await resolveSafeArticleUrl(url, { timeoutMs: 3500 });
+  return resolved.ok && isDirectArticleUrl(resolved.url) ? resolved.url : "";
 }
 
 async function resolveNewsAggregatorResults(results = []) {
-  return Promise.all(results.map(async result => {
-    const url = normalizeUrl(result?.url || "");
-    if (!url) return { ...result, url: "" };
-    if (isDirectArticleUrl(url)) return { ...result, url };
-    const resolved = await resolveNewsAggregatorUrl(url);
-    return { ...result, url: resolved };
+  const output = new Array(results.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(5, results.length);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (nextIndex < results.length) {
+      const index = nextIndex++;
+      const result = results[index];
+      const url = normalizeUrl(result?.url || "");
+      if (!url) {
+        output[index] = { ...result, url: "" };
+      } else if (isDirectArticleUrl(url)) {
+        output[index] = { ...result, url };
+      } else {
+        const resolved = await resolveNewsAggregatorUrl(url);
+        output[index] = { ...result, url: resolved };
+      }
+    }
   }));
+  return output;
 }
 
 function isAbsolutePublicationDate(value = "") {

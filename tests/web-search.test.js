@@ -13,6 +13,7 @@ import {
   getSearchProviderStatus,
   deduplicateResults,
   isGenericNewsLandingPage,
+  isRecentPublisherDatedArticle,
   getWebSearchContext
 } from "../web-search.js";
 
@@ -190,4 +191,13 @@ test("web search context enforces the actual verified article count", () => {
   assert.match(context, /Verified publisher-page-matched article count: 2/);
   assert.match(context, /If the user asks for five and only two records are present, explicitly say that only two article pages passed/);
   assert.match(context, /Do not invent, infer, pad, or add stories/);
+});
+
+
+test("latest-news results require a recent absolute publication date from the publisher page", () => {
+  const now = new Date("2026-12-05T12:00:00Z");
+  assert.equal(isRecentPublisherDatedArticle({ verification: { pagePublishedAt: "2026-12-04T09:30:00Z" }, published: "2026-12-04" }, now), true);
+  assert.equal(isRecentPublisherDatedArticle({ verification: { pagePublishedAt: "2026-11-20T09:30:00Z" }, published: "2026-12-04" }, now), false);
+  assert.equal(isRecentPublisherDatedArticle({ verification: {}, published: "2026-12-04" }, now), false);
+  assert.equal(isRecentPublisherDatedArticle({ verification: { pagePublishedAt: "2026-12-06T09:30:00Z" } }, now), false);
 });

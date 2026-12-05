@@ -2164,7 +2164,7 @@ function renderMessages() {
       sourcePanel.className = "web-sources";
       sourcePanel.style.cssText = "margin-top:14px;padding-top:10px;border-top:1px solid rgba(255,255,255,.10);display:flex;flex-direction:column;gap:8px;";
       const sourceHeading = document.createElement("div");
-      sourceHeading.textContent = "Sources — article pages not independently checked";
+      sourceHeading.textContent = "Sources — publisher pages checked where possible";
       sourceHeading.style.cssText = "font-size:12px;font-weight:600;color:var(--text-secondary,#a0a0a0);";
       sourcePanel.appendChild(sourceHeading);
 
@@ -2183,8 +2183,24 @@ function renderMessages() {
         link.rel = "noopener noreferrer";
         link.textContent = source.title || source.source || parsedUrl.hostname;
         link.style.cssText = "color:var(--text-secondary,#a0a0a0);font-size:13px;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;";
-        link.title = [source.source, source.published].filter(Boolean).join(" · ");
+        link.title = [source.source, source.published, source.pagePublishedAt].filter(Boolean).join(" · ");
         sourcePanel.appendChild(link);
+
+        const verificationLabel = document.createElement("div");
+        verificationLabel.style.cssText = "font-size:11px;color:var(--text-tertiary,var(--text-secondary,#888));margin-top:-5px;overflow-wrap:anywhere;";
+        const status = source.verificationStatus || "not_checked";
+        verificationLabel.textContent = status === "page_retrieved_headline_matched"
+          ? "Publisher page opened · headline matched · claims not independently corroborated"
+          : status === "page_retrieved_headline_mismatch"
+            ? "Publisher page opened · headline mismatch"
+            : status === "page_retrieved_insufficient_text"
+              ? "Publisher page opened · insufficient readable article text"
+              : status === "page_unavailable"
+                ? "Publisher page could not be checked"
+                : status === "not_checked_limit"
+                  ? "Not checked · verification limit reached"
+                  : "Publisher page not checked";
+        sourcePanel.appendChild(verificationLabel);
       }
       if (sourcePanel.childElementCount > 1) wrapper.appendChild(sourcePanel);
     }

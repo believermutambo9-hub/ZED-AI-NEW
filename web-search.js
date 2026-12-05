@@ -619,14 +619,15 @@ function diversifyResults(
 
 async function fetchText(
   url,
-  options = {}
+  options = {},
+  timeoutMs = FETCH_TIMEOUT
 ) {
   const controller =
     new AbortController();
 
   const timeout = setTimeout(
     () => controller.abort(),
-    FETCH_TIMEOUT
+    timeoutMs
   );
 
   try {
@@ -813,8 +814,10 @@ async function searchDuckDuckGo(
     )}`;
 
   try {
+    // DuckDuckGo is a best-effort fallback; fail quickly so it cannot
+    // hold up otherwise successful provider results.
     const html =
-      await fetchText(url);
+      await fetchText(url, {}, 3000);
 
     const results = [];
 
@@ -1111,10 +1114,12 @@ async function runSearchVariant(
   const searches = [];
   if (newsRequest) {
     if (includeKeyedProviders) {
+      // Keep the primary news pass focused on the two RSS indexes and
+      // configured search providers. DuckDuckGo remains available as a
+      // secondary fallback for rewritten queries.
       searches.push(
         searchGoogleNews(query, recentRequest, todayRequest),
-        searchBingNews(query, recentRequest, todayRequest),
-        searchDuckDuckGo(query)
+        searchBingNews(query, recentRequest, todayRequest)
       );
     } else {
       searches.push(secondaryProvider === "duckduckgo"

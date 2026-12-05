@@ -74,6 +74,7 @@ export function validateArticleUrl(input) {
     if (url.protocol !== "https:") return { ok: false, reason: "https_required" };
     if (url.username || url.password) return { ok: false, reason: "credentials_not_allowed" };
     if (url.port && url.port !== "443") return { ok: false, reason: "nonstandard_port" };
+    if (!url.pathname || url.pathname === "/") return { ok: false, reason: "not_article_path" };
     const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     if (!host || host === "localhost" || host.endsWith(".localhost") ||
         host.endsWith(".local") || host.endsWith(".internal") ||
@@ -113,6 +114,7 @@ function requestHtml(url, address, timeoutMs) {
       protocol: "https:",
       hostname: url.hostname,
       port: 443,
+      family: address.family,
       path: url.pathname + url.search,
       method: "GET",
       servername: url.hostname,
@@ -262,7 +264,7 @@ function headlineSimilarity(first, second) {
   if (!a.size || !b.size) return 0;
   let overlap = 0;
   for (const word of a) if (b.has(word)) overlap++;
-  return overlap / Math.min(a.size, b.size);
+  return overlap / Math.max(a.size, b.size);
 }
 
 export function extractArticleMetadata(html) {
@@ -289,7 +291,7 @@ async function verifyOneArticle(result, options) {
     const page = await fetchPublisherPage(validation.url.href, options);
     const metadata = extractArticleMetadata(page.html);
     const similarity = headlineSimilarity(result?.title || "", metadata.title);
-    const headlineMatched = Boolean(metadata.title && similarity >= 0.35);
+    const headlineMatched = Boolean(metadata.title && similarity >= 0.45);
     const pageRetrieved = metadata.text.length >= 160;
     return {
       ...result,

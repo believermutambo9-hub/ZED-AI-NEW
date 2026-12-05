@@ -184,7 +184,7 @@ test("explicit web-search detection recognises natural search and research reque
   assert.ok(detectorStart >= 0 && detectorEnd > detectorStart, "explicit web-search detector must exist");
   const detector = server.slice(detectorStart, detectorEnd);
   assert.match(detector, /\\b/);
-  assert.match(detector, /search\\s\+/);
+  assert.match(detector, /search\(\?:\\s\+/);
   assert.match(detector, /internet/);
   assert.match(detector, /research/);
   assert.match(detector, /look\\s\+up/);
@@ -199,7 +199,7 @@ test("web search limits slow fallback calls and avoids redundant primary news re
   assert.match(webSearchSource, /async function fetchText\([\s\S]*?timeoutMs = FETCH_TIMEOUT/);
   assert.match(webSearchSource, /await fetchText\(url, \{\}, 3000\)/);
   assert.match(webSearchSource, /searchGoogleNews\(query, recentRequest, todayRequest\),\s*searchBingNews\(query, recentRequest, todayRequest\)/);
-  assert.match(webSearchSource, /DuckDuckGo remains available as a secondary fallback/);
+  assert.match(webSearchSource, /DuckDuckGo remains available as a\\s+secondary fallback/);
 });
 
 test("source panel displays publisher-page retrieval status without overstating claim verification", () => {
@@ -208,7 +208,7 @@ test("source panel displays publisher-page retrieval status without overstating 
   assert.match(appSource, /claims not independently corroborated/);
   assert.match(webSearchSource, /verifyArticlePages\(finalResults\)/);
   assert.match(webSearchSource, /Publisher page retrieved/);
-  assert.match(webSearchSource, /Retrieved publisher page excerpt/);
+  assert.match(webSearchSource, /Publisher article excerpt/);
 });
 
 test("publisher page retrieval is bounded, HTTPS-only, and feeds page evidence into Zed", () => {

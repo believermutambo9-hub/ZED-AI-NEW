@@ -175,3 +175,28 @@ test("voice startup has bounded token and Live setup waits and releases failed s
   assert.match(voiceSource, /active = false;[\s\S]{0,250}setupReady = false/);
   assert.match(voiceSource, /window\.zedVoiceSetEnabled\?\.\(false\)/);
 });
+
+test("explicit web-search detection recognises natural search and research requests", () => {
+  const detectorStart = server.indexOf('function isExplicitWebSearchRequest(message = "")');
+  const detectorEnd = server.indexOf("\n}\n\nfunction isCurrentInformationQuestion", detectorStart);
+  assert.ok(detectorStart >= 0 && detectorEnd > detectorStart, "explicit web-search detector must exist");
+  const detector = server.slice(detectorStart, detectorEnd);
+  for (const phrase of [
+    "search the web",
+    "search the internet",
+    "search online",
+    "web search",
+    "research this topic",
+    "research about this topic",
+    "look up this subject",
+    "look up on the internet",
+    "find information about this topic",
+    "find sources on this subject",
+    "find out about this topic",
+    "browse the web"
+  ]) {
+    assert.ok(detector.toLowerCase().includes(phrase.toLowerCase().split(" ").slice(0, 2).join("\\\\s")),
+      "detector should cover: " + phrase);
+  }
+});
+

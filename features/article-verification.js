@@ -6,7 +6,7 @@ const USER_AGENT = "Mozilla/5.0 (compatible; ZedArticleCheck/1.0)";
 const DEFAULT_TIMEOUT_MS = 5000;
 const MAX_HTML_BYTES = 1024 * 1024;
 const MAX_REDIRECTS = 3;
-const MAX_ARTICLES_PER_SEARCH = 8;
+const MAX_ARTICLES_PER_SEARCH = 5;
 
 function ipv4ToNumber(address) {
   const parts = address.split(".").map(Number);

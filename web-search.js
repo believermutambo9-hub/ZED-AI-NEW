@@ -1122,8 +1122,91 @@ export function getSearchProviderStatus() {
     { id: "gdelt", label: "GDELT", enabled: true, free: true, allowance: "Free global news search; no API key" },
     { id: "tavily", label: "Tavily", enabled: Boolean(process.env.TAVILY_API_KEY), free: true, allowance: "1,000 credits/month; no card" },
     { id: "exa", label: "Exa", enabled: Boolean(process.env.EXA_API_KEY), free: true, allowance: "$10 monthly credits; no payment method" },
-    { id: "serper", label: "Serper", enabled: Boolean(process.env.SERPER_API_KEY), free: true, allowance: "2,500 starter queries; no card (one-time free credits)" }
+    { id: "serper", label: "Serper", enabled: Boolean(process.env.SERPER_API_KEY), free: true, allowance: "2,500 starter queries; no card (one-time free credits)" },
+    { id: "web-search-service", label: "Dedicated Web Search Service", enabled: Boolean(getWebSearchServiceConfig()), free: false, allowance: "Private authenticated Zed integration" }
   ];
+}
+
+function getWebSearchServiceConfig() {
+  const rawUrl = String(process.env.WEB_SEARCH_SERVICE_URL || "").trim();
+  const apiKey = String(process.env.WEB_SEARCH_SERVICE_API_KEY || "").trim();
+  if (!rawUrl || !apiKey || /^MY_/i.test(rawUrl) || /^MY_/i.test(apiKey)) return null;
+  try {
+    const url = new URL(rawUrl);
+    const host = url.hostname.toLowerCase();
+    const privateHttpHost =
+      host === "localhost" || host === "web-search" ||
+      host.endsWith(".internal") || host.endsWith(".local") ||
+      !host.includes(".") ||
+      /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+    if (
+      (url.protocol !== "https:" && !(url.protocol === "http:" && privateHttpHost)) ||
+      url.username || url.password || url.search || url.hash ||
+      (url.pathname !== "/" && url.pathname !== "")
+    ) return null;
+    return { baseUrl: url.origin, apiKey };
+  } catch {
+    return null;
+  }
+}
+
+async function searchZedWebService(query, {
+  recentRequest = false,
+  todayRequest = false,
+  newsRequest = false
+} = {}) {
+  const config = getWebSearchServiceConfig();
+  if (!config) return [];
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch(config.baseUrl + "/api/search/direct", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + config.apiKey,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        query: String(query || "").slice(0, 400),
+        mode: "auto",
+        topic: newsRequest ? "news" : "general",
+        timeRange: todayRequest ? "day" : recentRequest ? "week" : null,
+        maxResults: 8,
+        deepAnalysis: false
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      console.warn("Dedicated web search service unavailable; local search fallback will continue.", response.status);
+      return [];
+    }
+    const payload = await response.json();
+    if (payload?.ok !== true || !Array.isArray(payload.sources)) return [];
+    return payload.sources.map(source => {
+      const url = normalizeUrl(source?.url || "");
+      if (!url) return null;
+      return {
+        title: cleanText(source?.title || "Untitled"),
+        url,
+        snippet: cleanText(source?.snippet || source?.content || ""),
+        published: source?.publishedAt || "",
+        publishedAt: source?.publishedAt || "",
+        source: extractDomain(url),
+        domain: extractDomain(url),
+        provider: cleanText(source?.provider || payload?.provider || "web-search-service"),
+        serviceVerified: Boolean(source?.verified)
+      };
+    }).filter(Boolean);
+  } catch (error) {
+    console.warn(
+      "Dedicated web search service unavailable; local search fallback will continue.",
+      error?.name === "AbortError" ? "request timed out" : "connection failed"
+    );
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function deduplicateResults(
@@ -1174,7 +1257,7 @@ async function runSearchVariant(
       // secondary fallback for rewritten queries.
       searches.push(
         searchGoogleNews(query, recentRequest, todayRequest),
-        searchBingNews(query, recentRequest, todayRequest)
+        searchZedWebService(query, { recentRequest, todayRequest, newsRequest })
       );
     } else {
       searches.push(secondaryProvider === "duckduckgo"
@@ -1183,7 +1266,7 @@ async function runSearchVariant(
     }
     if (includeKeyedProviders) searches.push(searchGdelt(query, recentRequest));
   } else if (includeKeyedProviders) {
-    searches.push(searchBingWeb(query), searchDuckDuckGo(query));
+    searches.push(searchZedWebService(query, { recentRequest, todayRequest, newsRequest }), searchDuckDuckGo(query));
   } else {
     searches.push(secondaryProvider === "duckduckgo"
       ? searchDuckDuckGo(query)

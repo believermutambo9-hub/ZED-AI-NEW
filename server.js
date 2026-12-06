@@ -3100,8 +3100,7 @@ app.post(
       }
 
       // Zed's football analysis runs after the parallel evidence-gathering stages so it can
-      // return one joined result containing Zed football data, API-Football
-      // evidence, and current web research.
+      // return one joined result containing verified structured football-provider evidence.
 
       // ------------------------------------------------------
       // ZED FOOTBALL ANALYSIS
@@ -3456,7 +3455,7 @@ app.post("/api/voice/token", async (req, res) => {
             tools: [{
               functionDeclarations: [{
                 name: "zed_chat",
-                description: "Use zed_chat when a request needs the user's account-specific memory, saved conversations or projects, current/live information, current news, football data or predictions, uploaded files, or an action handled by Zed's app backend. For greetings, ordinary conversation, general knowledge, creative requests, and simple calculations that need no personal or live data, answer directly in the live voice session so the conversation stays responsive. Never claim to have checked personal or live information unless zed_chat was used.",
+                description: "Use zed_chat when a request needs the user's account-specific memory, saved conversations or projects, current/live information, football data or predictions, uploaded files, or an action handled by Zed's app backend. For greetings, ordinary conversation, general knowledge, creative requests, and simple calculations that need no personal or live data, answer directly in the live voice session so the conversation stays responsive. Never claim to have checked personal or live information unless zed_chat was used.",
                 parameters: {
                   type: "OBJECT",
                   properties: {
@@ -3468,7 +3467,7 @@ app.post("/api/voice/token", async (req, res) => {
             }],
             systemInstruction: {
               parts: [{
-                text: "You are Zed's natural, fast spoken interface. Keep ordinary conversation responsive: answer greetings, casual conversation, general knowledge, creative requests, and simple calculations directly when they do not require personal account context or live information. Call zed_chat for anything requiring the user's saved memory, previous conversations, projects, current/live facts, current news, football data or predictions, uploaded files, or actions in Zed. When you call zed_chat, send the complete request, wait for its result, and speak that result naturally and concisely without changing or contradicting it. Never pretend to have checked personal or live information when you have not. If a request needs current data or personal context, use zed_chat rather than guessing."
+                text: "You are Zed's natural, fast spoken interface. Keep ordinary conversation responsive: answer greetings, casual conversation, general knowledge, creative requests, and simple calculations directly when they do not require personal account context or live information. Call zed_chat for anything requiring the user's saved memory, previous conversations, projects, current/live facts, football data or predictions, uploaded files, or actions in Zed. When you call zed_chat, send the complete request, wait for its result, and speak that result naturally and concisely without changing or contradicting it. Never pretend to have checked personal or live information when you have not. If a request needs current data or personal context, use zed_chat rather than guessing."
               }]
             }
           }

@@ -3299,7 +3299,8 @@ app.post(
             : userMessage;
           const result =
             await webSearch(
-              searchQuery
+              searchQuery,
+              isFootballPrediction ? { verifyPages: true } : {}
             );
 
           if (

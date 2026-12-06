@@ -380,12 +380,25 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
           throw new Error("Prediction requests must use the structured football evidence supplied to GENESIS. This lookup only returns factual football data.");
         }
         let data;
-        if (detectFootballTeam(query)) data = await footballTeamFeature(query);
+        const requestedTeam = getDetectedFootballTeam(query);
+        if (requestedTeam && /\\b(upcoming|next|fixture|scheduled)\\b/i.test(query)) {
+          const fixture = await getUpcomingTeamFixture(requestedTeam.name);
+          data = fixture
+            ? { kind: "upcoming_fixture", fixture }
+            : await footballTeamFeature(query);
+        } else if (requestedTeam && /\\b(form summary|recent form|team form)\\b/i.test(query)) {
+          // Return the structured form object rather than only a prose results list.
+          data = await footballTeamFeature(requestedTeam.name);
+        } else if (detectFootballTeam(query)) data = await footballTeamFeature(query);
         else if (detectFootballLeague(query)) data = await footballLeagueFeature(query);
         else {
           throw new Error("Specify a football team or league so Zed can retrieve the correct dataset.");
         }
-        result = { query, evidence: (typeof data === "string" ? data : JSON.stringify(data)).slice(0, 18000) };
+        result = {
+          query,
+          evidence: data && typeof data === "object" ? data : { answer: String(data || "") },
+          evidenceText: (typeof data === "string" ? data : JSON.stringify(data)).slice(0, 18000)
+        };
         break;
       }
       case "zed_live_data_lookup": {

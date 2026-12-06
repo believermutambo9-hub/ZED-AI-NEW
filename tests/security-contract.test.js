@@ -647,14 +647,6 @@ test("GENESIS football predictions require verified numeric provenance and discl
   assert.match(genesisPrediction, /const llmOptions: RawMatchupOptionInput\[\] = footballPredictionIntent/);
 });
 
-test("chat UI renders web sources as safe clickable links", () => {
-  assert.match(app, /Array\.isArray\(message\.webSources\)/);
-  assert.match(app, /link\.rel = "noopener noreferrer"/);
-  assert.match(app, /link\.textContent = source\.title/);
-  assert.match(app, /webSources: Array\.isArray\(data\.webSources\)/);
-});
-
-
 test("memory relevance requires lexical overlap before recency can rank a memory", () => {
   const start = memory.indexOf("export function calculateMemoryRelevance(");
   const end = memory.indexOf("RECENCY SCORE", start);

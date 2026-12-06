@@ -1308,6 +1308,15 @@ async function askOpenRouter(
 
 function selectGenesisTargetModules(message, options = {}) {
   const text = String(message || "").toLowerCase();
+
+  // Football forecasts already arrive with a structured evidence package from Zed.
+  // Keep this GENESIS path focused: reasoning proposes only the necessary evidence
+  // lookups, action executes registered tools, and the Prediction module owns the
+  // evidence gate and forecast. Skip generic intelligence/research/decision stages.
+  if (options.isFootballPrediction) {
+    return ["security", "reasoning", "action", "prediction", "verification"];
+  }
+
   const selected = new Set(["security", "intelligence", "reasoning", "verification"]);
 
   // Zed already supplies its own relevant saved-memory and chat-history context.
@@ -1376,7 +1385,8 @@ async function askAI(
       userId: identity.userId,
       sessionId: identity.sessionId,
       payload: identity.payload || {},
-      targetModules: identity.targetModules
+      targetModules: identity.targetModules,
+      mode: identity.mode || "balanced"
     });
   }
 
@@ -3560,6 +3570,7 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
           {
             userId,
             sessionId: conversationId || conversation.id,
+            mode: isFootballPrediction ? "fast" : "balanced",
             targetModules: selectGenesisTargetModules(userMessage, {
               isFootballPrediction,
               hasSearchEvidence: Boolean(searchData?.results?.length),

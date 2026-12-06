@@ -711,239 +711,6 @@ async function fetchText(
   }
 }
 
-async function searchGoogleNews(
-  userQuery,
-  recentRequest = false,
-  todayRequest = false
-) {
-  const query = todayRequest
-    ? `${userQuery} when:1d`
-    : recentRequest
-      ? `${userQuery} when:7d`
-      : userQuery;
-
-  const searchUrl =
-    `https://news.google.com/rss/search?q=${encodeURIComponent(
-      query
-    )}&hl=en-US&gl=US&ceid=US:en`;
-
-  try {
-    const xml =
-      await fetchText(searchUrl);
-
-    const items = [
-      ...xml.matchAll(
-        /<item>([\s\S]*?)<\/item>/gi
-      )
-    ];
-
-    return items
-      .map(match => {
-        const item =
-          match[1];
-
-        const getTag = tag => {
-          const regex =
-            new RegExp(
-              `<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`,
-              "i"
-            );
-
-          const found =
-            item.match(regex);
-
-          return found
-            ? cleanText(found[1])
-            : "";
-        };
-
-        return {
-          title: getTag("title"),
-          url: getTag("link"),
-          published:
-            getTag("pubDate"),
-          source:
-            getTag("source"),
-          snippet:
-            getTag("description"),
-          provider:
-            "Google News"
-        };
-      })
-      .filter(
-        result =>
-          result.title &&
-          result.url
-      );
-  } catch (error) {
-    console.error(
-      "Google News search error:",
-      error.message
-    );
-
-    return [];
-  }
-}
-
-async function searchBingNews(
-  userQuery,
-  recentRequest = false,
-  todayRequest = false
-) {
-  // Bing News RSS provides a second dated-news index. Do not send Google's
-  // when:1d operator to Bing; exact-date filtering is performed locally
-  // against the provider's published timestamp.
-  const query = cleanText(userQuery)
-    .replace(/\b(published today|today)\b/gi, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  const searchUrl =
-    `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=rss`;
-
-  try {
-    const xml = await fetchText(searchUrl);
-    const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)];
-
-    return items.map(match => {
-      const item = match[1];
-      const getTag = tag => {
-        const found = item.match(
-          new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i")
-        );
-        return found ? cleanText(found[1]) : "";
-      };
-      return {
-        title: getTag("title"),
-        url: getTag("link"),
-        published: getTag("pubDate"),
-        source: getTag("source") || "Bing News",
-        snippet: getTag("description"),
-        provider: "Bing News"
-      };
-    }).filter(result => result.title && result.url);
-  } catch (error) {
-    console.error("Bing News search error:", error.message);
-    return [];
-  }
-}
-
-
-function normalizeBingWebResults(html = "") {
-  const blocks = String(html).split(
-    /<li[^>]+class=["'][^"']*\bb_algo\b[^"']*["'][^>]*>/i
-  ).slice(1);
-  return blocks.map(block => {
-    const match = block.match(
-      /<h2[^>]*>\s*<a[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i
-    );
-    if (!match) return null;
-    const url = normalizeUrl(match[1]);
-    const snippetMatch = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
-    return {
-      title: cleanText(match[2]),
-      url,
-      snippet: snippetMatch ? cleanText(snippetMatch[1]) : "",
-      published: "",
-      source: extractDomain(url),
-      provider: "Bing Web"
-    };
-  }).filter(item => item?.title && item.url).slice(0, MAX_RESULTS);
-}
-
-async function searchBingWeb(userQuery) {
-  const url = `https://www.bing.com/search?q=${encodeURIComponent(userQuery)}`;
-  try {
-    return normalizeBingWebResults(await fetchText(url));
-  } catch (error) {
-    console.error("Bing Web search error:", error.message);
-    return [];
-  }
-}
-
-async function searchDuckDuckGo(
-  userQuery
-) {
-  const url =
-    `https://html.duckduckgo.com/html/?q=${encodeURIComponent(
-      userQuery
-    )}`;
-
-  try {
-    // DuckDuckGo is a best-effort fallback; fail quickly so it cannot
-    // hold up otherwise successful provider results.
-    const html =
-      await fetchText(url, {}, 3000);
-
-    const results = [];
-
-    const blocks =
-      html.split(
-        /<div[^>]+class=["'][^"']*\bresult\b[^"']*["'][^>]*>/i
-      );
-
-    for (
-      const block of blocks.slice(1)
-    ) {
-      const titleMatch =
-        block.match(
-          /class=["'][^"']*result__a[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
-        );
-
-      const urlMatch =
-        block.match(
-          /class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["']/i
-        );
-
-      const snippetMatch =
-        block.match(
-          /class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/(?:a|div)>/i
-        );
-
-      if (
-        !titleMatch ||
-        !urlMatch
-      ) {
-        continue;
-      }
-
-      results.push({
-        title:
-          cleanText(
-            titleMatch[1]
-          ),
-        url:
-          cleanText(
-            urlMatch[1]
-          ),
-        snippet:
-          snippetMatch
-            ? cleanText(
-                snippetMatch[1]
-              )
-            : "",
-        published: "",
-        source:
-          "DuckDuckGo",
-        provider:
-          "DuckDuckGo"
-      });
-    }
-
-    return results.slice(
-      0,
-      10
-    );
-  } catch (error) {
-    console.error(
-      "DuckDuckGo search error:",
-      error.message
-    );
-
-    return [];
-  }
-}
-
-
 async function fetchJson(url, options = {}, timeoutMs = FETCH_TIMEOUT) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -975,75 +742,6 @@ function normalizeTavilyResults(payload) {
   })).filter(item => item.title && item.url);
 }
 
-function normalizeExaResults(payload) {
-  return (Array.isArray(payload?.results) ? payload.results : []).map(item => ({
-    title: cleanText(item?.title || ""),
-    url: item?.url || "",
-    snippet: cleanText(item?.text || (Array.isArray(item?.highlights) ? item.highlights.join(" ") : "") || item?.summary || ""),
-    published: item?.publishedDate || item?.published_date || "",
-    source: extractDomain(item?.url || ""),
-    provider: "Exa"
-  })).filter(item => item.title && item.url);
-}
-
-function normalizeGdeltResults(payload) {
-  return (Array.isArray(payload?.articles) ? payload.articles : []).map(item => {
-    const rawDate = String(item?.seendate || "");
-    const indexedAt = /^\d{14}$/.test(rawDate)
-      ? rawDate.slice(0, 4) + "-" + rawDate.slice(4, 6) + "-" + rawDate.slice(6, 8) + "T" + rawDate.slice(8, 10) + ":" + rawDate.slice(10, 12) + ":" + rawDate.slice(12, 14) + "Z"
-      : "";
-    return {
-      title: cleanText(item?.title || ""),
-      url: item?.url || "",
-      snippet: cleanText(item?.description || ""),
-      published: "",
-      indexedAt,
-      dateType: "indexed_or_seen",
-      source: cleanText(item?.domain || item?.sourcecountry || ""),
-      provider: "GDELT"
-    };
-  }).filter(item => item.title && item.url);
-}
-
-function normalizeSerperResults(payload, provider = "Serper") {
-  const items = [
-    ...(Array.isArray(payload?.organic) ? payload.organic : []),
-    ...(Array.isArray(payload?.news) ? payload.news : [])
-  ];
-  return items.map(item => {
-    const rawDate = String(item?.datePublished || item?.date || "").trim();
-    const published = isAbsolutePublicationDate(rawDate) ? rawDate : "";
-    return {
-      title: cleanText(item?.title || ""),
-      url: item?.link || item?.url || "",
-      snippet: cleanText(item?.snippet || item?.description || ""),
-      published,
-      dateLabel: published ? "" : rawDate,
-      dateType: published ? "provider_publication_date" : rawDate ? "relative_or_unverified" : "missing",
-      source: cleanText(item?.source || extractDomain(item?.link || item?.url || "")),
-      provider
-    };
-  }).filter(item => item.title && item.url);
-}
-
-async function searchGdelt(query, recentRequest = false) {
-  const params = new URLSearchParams({
-    query,
-    mode: "ArtList",
-    format: "json",
-    maxrecords: "10",
-    sort: "HybridRel",
-    timespan: recentRequest ? "7d" : "30d"
-  });
-  try {
-    const payload = await fetchJson(`https://api.gdeltproject.org/api/v2/doc/doc?${params}`, {}, 4500);
-    return normalizeGdeltResults(payload);
-  } catch (error) {
-    console.warn("GDELT search unavailable:", error.message);
-    return [];
-  }
-}
-
 async function searchTavily(query, newsRequest = false) {
   const key = process.env.TAVILY_API_KEY;
   if (!key) return [];
@@ -1067,146 +765,14 @@ async function searchTavily(query, newsRequest = false) {
   }
 }
 
-async function searchExa(query) {
-  const key = process.env.EXA_API_KEY;
-  if (!key) return [];
-  try {
-    const payload = await fetchJson("https://api.exa.ai/search", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": key
-      },
-      body: JSON.stringify({
-        query,
-        type: "fast",
-        numResults: 8,
-        contents: { text: { maxCharacters: 1200 } }
-      })
-    });
-    return normalizeExaResults(payload);
-  } catch (error) {
-    console.warn("Exa search unavailable:", error.message);
-    return [];
-  }
-}
-
-async function searchSerper(query, newsRequest = false) {
-  const key = process.env.SERPER_API_KEY;
-  if (!key) return [];
-  try {
-    const endpoint = newsRequest
-      ? "https://google.serper.dev/news"
-      : "https://google.serper.dev/search";
-    const payload = await fetchJson(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-KEY": key
-      },
-      body: JSON.stringify({ q: query, num: 10, gl: "us", hl: "en" })
-    });
-    return normalizeSerperResults(payload);
-  } catch (error) {
-    console.warn("Serper search unavailable:", error.message);
-    return [];
-  }
-}
-
 export function getSearchProviderStatus() {
-  return [
-    { id: "google-news-rss", label: "Google News RSS", enabled: true, free: true },
-    { id: "bing-web", label: "Bing Web Search", enabled: true, free: true },
-    { id: "bing-news-rss", label: "Bing News RSS", enabled: true, free: true },
-    { id: "duckduckgo", label: "DuckDuckGo", enabled: true, free: true },
-    { id: "gdelt", label: "GDELT", enabled: true, free: true, allowance: "Free global news search; no API key" },
-    { id: "tavily", label: "Tavily", enabled: Boolean(process.env.TAVILY_API_KEY), free: true, allowance: "1,000 credits/month; no card" },
-    { id: "exa", label: "Exa", enabled: Boolean(process.env.EXA_API_KEY), free: true, allowance: "$10 monthly credits; no payment method" },
-    { id: "serper", label: "Serper", enabled: Boolean(process.env.SERPER_API_KEY), free: true, allowance: "2,500 starter queries; no card (one-time free credits)" },
-    { id: "web-search-service", label: "Dedicated Web Search Service", enabled: Boolean(getWebSearchServiceConfig()), free: false, allowance: "Private authenticated Zed integration" }
-  ];
-}
-
-function getWebSearchServiceConfig() {
-  const rawUrl = String(process.env.WEB_SEARCH_SERVICE_URL || "").trim();
-  const apiKey = String(process.env.WEB_SEARCH_SERVICE_API_KEY || "").trim();
-  if (!rawUrl || !apiKey || /^MY_/i.test(rawUrl) || /^MY_/i.test(apiKey)) return null;
-  try {
-    const url = new URL(rawUrl);
-    const host = url.hostname.toLowerCase();
-    const privateHttpHost =
-      host === "localhost" || host === "web-search" ||
-      host.endsWith(".internal") || host.endsWith(".local") ||
-      !host.includes(".") ||
-      /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
-    if (
-      (url.protocol !== "https:" && !(url.protocol === "http:" && privateHttpHost)) ||
-      url.username || url.password || url.search || url.hash ||
-      (url.pathname !== "/" && url.pathname !== "")
-    ) return null;
-    return { baseUrl: url.origin, apiKey };
-  } catch {
-    return null;
-  }
-}
-
-async function searchZedWebService(query, {
-  recentRequest = false,
-  todayRequest = false,
-  newsRequest = false
-} = {}) {
-  const config = getWebSearchServiceConfig();
-  if (!config) return [];
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4000);
-  try {
-    const response = await fetch(config.baseUrl + "/api/zed/search", {
-      method: "POST",
-      headers: {
-        "Authorization": "Bearer " + config.apiKey,
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-      },
-      body: JSON.stringify({
-        query: String(query || "").slice(0, 400),
-        mode: "auto",
-        topic: newsRequest ? "news" : "general",
-        timeRange: todayRequest ? "day" : recentRequest ? "week" : null,
-        maxResults: 8,
-        deepAnalysis: false
-      }),
-      signal: controller.signal
-    });
-    if (!response.ok) {
-      console.warn("Dedicated web search service unavailable; local search fallback will continue.", response.status);
-      return [];
-    }
-    const payload = await response.json();
-    if (payload?.ok !== true || !Array.isArray(payload.sources)) return [];
-    return payload.sources.map(source => {
-      const url = normalizeUrl(source?.url || "");
-      if (!url) return null;
-      return {
-        title: cleanText(source?.title || "Untitled"),
-        url,
-        snippet: cleanText(source?.snippet || source?.content || ""),
-        published: source?.publishedAt || "",
-        publishedAt: source?.publishedAt || "",
-        source: extractDomain(url),
-        domain: extractDomain(url),
-        provider: cleanText(source?.provider || payload?.provider || "web-search-service"),
-        serviceVerified: Boolean(source?.verified)
-      };
-    }).filter(Boolean);
-  } catch (error) {
-    console.warn(
-      "Dedicated web search service unavailable; local search fallback will continue.",
-      error?.name === "AbortError" ? "request timed out" : "connection failed"
-    );
-    return [];
-  } finally {
-    clearTimeout(timeout);
-  }
+  return [{
+    id: "tavily",
+    label: "Tavily",
+    enabled: Boolean(process.env.TAVILY_API_KEY),
+    free: true,
+    allowance: "Tavily account plan"
+  }];
 }
 
 function deduplicateResults(
@@ -1241,55 +807,10 @@ function deduplicateResults(
   return output;
 }
 
-async function runSearchVariant(
-  query,
-  recentRequest,
-  todayRequest = false,
-  includeKeyedProviders = false,
-  newsRequest = true,
-  secondaryProvider = "bing"
-) {
-  const searches = [];
-  if (newsRequest) {
-    if (includeKeyedProviders) {
-      // Keep the primary news pass focused on the two RSS indexes and
-      // configured search providers. DuckDuckGo remains available as a
-      // secondary fallback for rewritten queries.
-      searches.push(
-        searchGoogleNews(query, recentRequest, todayRequest),
-        searchZedWebService(query, { recentRequest, todayRequest, newsRequest })
-      );
-    } else {
-      searches.push(secondaryProvider === "duckduckgo"
-        ? searchDuckDuckGo(query)
-        : searchBingNews(query, recentRequest, todayRequest));
-    }
-    if (includeKeyedProviders) searches.push(searchGdelt(query, recentRequest));
-  } else if (includeKeyedProviders) {
-    searches.push(searchZedWebService(query, { recentRequest, todayRequest, newsRequest }), searchDuckDuckGo(query));
-  } else {
-    searches.push(secondaryProvider === "duckduckgo"
-      ? searchDuckDuckGo(query)
-      : searchBingWeb(query));
-  }
-
-  // Keyed providers run only for the primary query. Non-primary rewrites use
-  // one fallback source each, avoiding the previous 20-40 request burst.
-  if (includeKeyedProviders) {
-    searches.push(
-      searchTavily(query, newsRequest),
-      searchExa(query),
-      searchSerper(query, newsRequest)
-    );
-  }
-
-  const results = await Promise.allSettled(searches);
-  const values = results.map(result =>
-    result.status === "fulfilled" && Array.isArray(result.value)
-      ? result.value
-      : []
-  );
-  return values.flat();
+async function runSearchVariant(query, recentRequest = false, todayRequest = false, newsRequest = false) {
+  // Tavily is Zed's sole configured web-search provider. No alternate
+  // provider or private search-service fallback is used.
+  return searchTavily(query, newsRequest);
 }
 
 export function filterVerifiedSearchResults(results = [], {
@@ -1372,14 +893,7 @@ export async function searchWeb(
   const variantResults =
     await Promise.all(
       executionVariants.map((variant, index) =>
-        runSearchVariant(
-          variant,
-          recentRequest,
-          todayRequest,
-          index === 0,
-          newsRequest,
-          index === 2 ? "duckduckgo" : "bing"
-        )
+        runSearchVariant(variant, recentRequest, todayRequest, newsRequest)
       )
     );
 
@@ -1399,9 +913,7 @@ export async function searchWeb(
     );
   }
 
-  // Resolve Google/Bing RSS redirect wrappers to their real publisher URLs
-  // before applying the strict article-link policy. Unresolved wrappers remain
-  // excluded rather than being presented as direct article links.
+  // Resolve and verify the actual publisher URLs returned by Tavily.
   if (newsRequest) {
     allResults = await resolveNewsAggregatorResults(allResults);
   }
@@ -1439,9 +951,8 @@ export async function searchWeb(
       const date = getPublicationDate(result);
       return date && formatDateForZambia(date) === todayInZambia;
     };
-    // Bing, GDELT and configured search APIs already return a wider date
-    // window. Reuse those results instead of issuing a second burst of the
-    // same provider requests when no item is published today.
+    // Tavily has already returned its current results; do not issue
+      // requests to any secondary search provider.
     const exactTodayResults = allResults.filter(isPublishedToday);
     exactTodayResultCount = exactTodayResults.length;
     if (exactTodayResults.length) {
@@ -1705,7 +1216,6 @@ export const buildWebSearchContext =
 export {
   buildNewsSearchVariants,
   selectSearchExecutionVariants,
-  normalizeBingWebResults,
   cleanText,
   isLikelyIrrelevant,
   isClearlyAmericanFootballResult,
@@ -1718,19 +1228,10 @@ export {
   isTodayRequest,
   isNewsRequest,
   isBroadNewsRequest,
-  searchGoogleNews,
-  searchBingNews,
-  searchDuckDuckGo,
-  searchGdelt,
   searchTavily,
-  searchExa,
-  searchSerper,
   isDirectArticleUrl,
   isAbsolutePublicationDate,
   normalizeTavilyResults,
-  normalizeExaResults,
-  normalizeSerperResults,
-  normalizeGdeltResults,
   deduplicateResults,
   diversifyResults
 };

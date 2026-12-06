@@ -18,7 +18,6 @@ import {
 import { getFootballPredictionEvidence, extractMatchup } from "./features/ace-engine.js";
 import { listAcePredictions, recordAcePredictionResult } from "./features/ace-prediction-tracker.js";
 import { importHistoricalFootballSeason, getUpcomingTeamFixture, getFootballIntelligenceStatus } from "./features/football-intelligence.js";
-import { askLocalBrain, getLocalBrainStatus } from "./features/local-brain.js";
 import { createGenesisBrainClient } from "./features/genesis-brain.js";
 import { getUserPreferences, saveUserPreferences } from "./storage/user-preferences.js";
 
@@ -87,8 +86,6 @@ const __dirname =
 
 const PORT =
   process.env.PORT || 10000;
-
-const LOCAL_AI_MODE = String(process.env.ZED_AI_MODE || "").trim().toLowerCase() === "local";
 
 const GENESIS_BRAIN_PORT = Number(process.env.ZED_BRAIN_PORT || (Number(PORT) + 1));
 const GENESIS_BRAIN_TOKEN = process.env.ZED_BRAIN_INTERNAL_TOKEN || randomBytes(32).toString("hex");
@@ -1393,11 +1390,6 @@ async function askAI(
     });
   }
 
-  if (!inlineData && LOCAL_AI_MODE) {
-    const answer = await askLocalBrain(prompt, userRequest);
-    return { answer, provider: "zed-local-brain" };
-  }
-
   const errors = [];
   // Image requests do not need the full chat history, memory, news, and web
   // evidence prompt. Sending that entire context with the image can exceed
@@ -1511,15 +1503,6 @@ async function askAI(
     errors.push(
       `OpenRouter: ${error.message}`
     );
-  }
-
-  // Local Ollama is the final text-only fallback after cloud providers fail.
-  // It is restricted to loopback endpoints by features/local-brain.js.
-  try {
-    const answer = await askLocalBrain(prompt, userRequest);
-    return { answer, provider: "zed-local-brain" };
-  } catch (error) {
-    errors.push(`Zed local brain: ${error.message}`);
   }
 
   // Keep provider diagnostics in server logs only; return a stable error
@@ -3203,7 +3186,7 @@ app.post(
           ? ""
           : formatHistory(
               conversation,
-              { excludeLatestUserMessage: true, limit: LOCAL_AI_MODE ? 10 : 12 }
+              { excludeLatestUserMessage: true, limit: 12 }
             );
 
       // ------------------------------------------------------
@@ -3299,7 +3282,8 @@ app.post(
             : userMessage;
           const result =
             await webSearch(
-              searchQuery
+              searchQuery,
+              isFootballPrediction ? { verifyPages: true } : {}
             );
 
           if (
@@ -3866,7 +3850,7 @@ console.log(
 
 app.listen(
   PORT,
-  LOCAL_AI_MODE ? "127.0.0.1" : "0.0.0.0",
+  "0.0.0.0",
   () => {
     console.log(
       `Zed running on port ${PORT}`
@@ -3880,8 +3864,6 @@ app.listen(
     console.log("Gemini API key: " + (GEMINI_API_KEY ? "configured" : "missing"));
     console.log("Groq API key: " + (GROQ_API_KEY ? "configured" : "missing"));
     console.log("OpenRouter API key: " + (OPENROUTER_API_KEY ? "configured" : "missing"));
-    console.log("Zed local brain: " + (getLocalBrainStatus().configured ? "Ollama endpoint configured" : "Ollama endpoint unavailable"));
-    console.log("Zed AI mode: " + (LOCAL_AI_MODE ? "local-only text generation" : "cloud providers"));
     console.log("ImageKit library storage: " +
       (process.env.IMAGEKIT_PRIVATE_KEY && process.env.IMAGEKIT_URL_ENDPOINT ? "configured" : "missing"));
 

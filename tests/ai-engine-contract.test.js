@@ -246,3 +246,11 @@ test("current information requires direct article links and separates publicatio
   assert.match(source, /date the reported event actually happened/);
   assert.match(source, /do not imply that it happened today/);
 });
+
+
+test("GENESIS is the only Zed chat brain; the independent Ollama brain is removed", () => {
+  assert.match(server, /return genesisBrainClient\.dispatch\(/);
+  assert.doesNotMatch(server, /askLocalBrain|LOCAL_AI_MODE|ZED_LOCAL_BRAIN|zed-local-brain/);
+  assert.doesNotMatch(packageJson.scripts.check, /local-brain/);
+  assert.equal(packageJson.scripts["start:local"], undefined);
+});

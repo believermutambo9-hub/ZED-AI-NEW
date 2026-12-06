@@ -1292,6 +1292,28 @@ async function runSearchVariant(
   return values.flat();
 }
 
+export function filterVerifiedSearchResults(results = [], {
+  newsRequest = false,
+  recentRequest = false,
+  verifyPages = false
+} = {}) {
+  const unique = deduplicateResults(results);
+  if (newsRequest) {
+    return unique.filter(result =>
+      isDirectArticleUrl(result.url) &&
+      !isGenericNewsLandingPage(result) &&
+      result.verification?.status === "page_retrieved_headline_matched" &&
+      (!recentRequest || verifyPages || isRecentPublisherDatedArticle(result))
+    );
+  }
+  if (verifyPages) {
+    return unique.filter(result =>
+      result.verification?.status === "page_retrieved_headline_matched"
+    );
+  }
+  return unique;
+}
+
 export async function searchWeb(
   userQuery,
   options = {}
@@ -1320,6 +1342,9 @@ export async function searchWeb(
 
   const newsRequest =
     isNewsRequest(intentQuery);
+  // GENESIS football research needs readable publisher-page evidence for
+  // fixture and historical-result searches without imposing a seven-day cutoff.
+  const verifyPages = options.verifyPages === true;
 
   const broadNews =
     isBroadNewsRequest(intentQuery);
@@ -1472,19 +1497,18 @@ export async function searchWeb(
 
   // Retrieve publisher pages for a small, bounded set of news results.
   // Search-result metadata remains separate from publisher-page evidence.
-  const resultsWithVerification = (newsRequest || recentRequest)
+  const resultsWithVerification = (newsRequest || recentRequest || verifyPages)
     ? await verifyArticlePages(finalResults)
     : finalResults;
   const uniqueVerifiedResults = deduplicateResults(resultsWithVerification);
-  // For current-news answers, do not pass unverified candidates to the model.
-  // If fewer pages can be retrieved and headline-matched, Zed must say so
-  // instead of filling the requested list with category pages or unchecked links.
-  const publishableResults = newsRequest
-    ? uniqueVerifiedResults.filter(result =>
-        result.verification?.status === "page_retrieved_headline_matched" &&
-        (!recentRequest || isRecentPublisherDatedArticle(result))
-      )
-    : uniqueVerifiedResults;
+  // Football prediction research requests publisher-page verification but may
+  // need historical match records older than seven days. Keep page verification
+  // separate from the freshness filter used by current-news answers.
+  const publishableResults = filterVerifiedSearchResults(uniqueVerifiedResults, {
+    newsRequest,
+    recentRequest,
+    verifyPages
+  });
 
   return {
     ok: true,
@@ -1492,6 +1516,7 @@ export async function searchWeb(
     recentRequest,
     newsRequest,
     broadNews,
+    pageVerificationRequested: verifyPages,
     searchVariants:
       executionVariants,
     providersAvailable: getSearchProviderStatus().filter(item => item.enabled).map(item => item.label),

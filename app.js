@@ -2164,7 +2164,6 @@ function renderMessages() {
       fileChip.append(fileIcon, fileLabel);
       content.appendChild(fileChip);
     }
-    // Display search-result links without implying article-page verification.
 
     // Provide a safe copy action for each message without interpreting text as HTML.
     const actions = document.createElement("div");

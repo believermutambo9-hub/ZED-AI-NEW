@@ -28,5 +28,9 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run syntax checks and Zed tests
         run: npm test
+      - name: Install GENESIS development dependencies
+        run: npm install --prefix brain --no-audit --no-fund
+      - name: Run GENESIS type checks
+        run: npm run lint --prefix brain
       - name: Run GENESIS brain tests
         run: npm test --prefix brain

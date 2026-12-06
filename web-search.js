@@ -1160,7 +1160,7 @@ async function searchZedWebService(query, {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 4000);
   try {
-    const response = await fetch(config.baseUrl + "/api/search/direct", {
+    const response = await fetch(config.baseUrl + "/api/zed/search", {
       method: "POST",
       headers: {
         "Authorization": "Bearer " + config.apiKey,

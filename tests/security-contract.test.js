@@ -5,7 +5,7 @@ import { zipSync } from "fflate";
 import * as XLSX from "xlsx";
 import { getFootballRequestType } from "../features/football.js";
 
-const [server, history, memory, app, pkg, html, fileAnalysis, webSearchModule, uiEnhancements, css, genesisPrediction] = await Promise.all([
+const [server, history, memory, app, pkg, html, fileAnalysis, uiEnhancements, css, genesisPrediction] = await Promise.all([
   readFile(new URL("../server.js", import.meta.url), "utf8"),
   readFile(new URL("../storage/chat-history.js", import.meta.url), "utf8"),
   readFile(new URL("../features/memory.js", import.meta.url), "utf8"),
@@ -13,7 +13,6 @@ const [server, history, memory, app, pkg, html, fileAnalysis, webSearchModule, u
   readFile(new URL("../package.json", import.meta.url), "utf8"),
   readFile(new URL("../interface.html", import.meta.url), "utf8"),
   readFile(new URL("../features/file-analysis.js", import.meta.url), "utf8"),
-  readFile(new URL("../web-search.js", import.meta.url), "utf8"),
   readFile(new URL("../ui-enhancements.js", import.meta.url), "utf8"),
   readFile(new URL("../styles.css", import.meta.url), "utf8"),
   readFile(new URL("../brain/src/brain/modules/prediction.ts", import.meta.url), "utf8")
@@ -625,48 +624,6 @@ test("chat history API does not expose internal persistence errors", () => {
 });
 
 
-test("explicit web-search instructions are detected and bypass the football-data-only gate", () => {
-  assert.match(server, /function isExplicitWebSearchRequest\(message = ""\)/);
-  const detectorStart = server.indexOf('function isExplicitWebSearchRequest(message = "")');
-  const detectorEnd = server.indexOf("\n}\n\nfunction isCurrentInformationQuestion", detectorStart);
-  assert.ok(detectorStart >= 0 && detectorEnd > detectorStart);
-  const detector = server.slice(detectorStart, detectorEnd);
-  for (const term of ["search", "internet", "research", "look", "find", "browse"]) {
-    assert.ok(detector.includes(term), "explicit search detector should include " + term);
-  }
-  assert.match(server, /explicitWebSearch \|\|\s*\([\s\S]{0,100}!isPersonalMemoryQuestion\(userMessage\)[\s\S]{0,100}isCurrentInformationQuestion\(userMessage\)/);
-  assert.match(server, /explicitWebSearch \|\|\s*\([\s\S]{0,250}!shouldUseFootballData\(userMessage\)[\s\S]{0,250}!liveDataIntent\.weatherLocation[\s\S]{0,120}!liveDataIntent\.currency/);
-  assert.ok(server.indexOf("const explicitWebSearch =") < server.indexOf("if (\n        (\n          explicitWebSearch"));
-});
-
-test("web search strips request framing and retains the actual topic", async () => {
-  const { cleanSearchIntent } = await import("../web-search.js");
-  const query = cleanSearchIntent(
-    "Search the web for Arsenal transfer news and give me three reliable sources with clickable links"
-  );
-  assert.match(query, /Arsenal/i);
-  assert.match(query, /transfer/i);
-  assert.doesNotMatch(query, /reliable|clickable|sources|search the web/i);
-});
-
-test("web search keeps all three providers and parallel failure isolation", () => {
-  assert.match(webSearchModule, /searchGoogleNews\(query, recentRequest, todayRequest\)/);
-  assert.match(webSearchModule, /searchBingNews\(query, recentRequest, todayRequest\)/);
-  assert.match(webSearchModule, /searchDuckDuckGo\(query\)/);
-  assert.match(webSearchModule, /Promise\.allSettled\(searches\)/);
-  assert.match(webSearchModule, /\.replace\(\/\\s\+\/g, " "\)/);
-});
-
-test("exact-today web searches use publication dates and do not launch a second request burst", () => {
-  assert.ok(webSearchModule.includes("if (todayRequest)"));
-  assert.ok(webSearchModule.includes("formatDateForZambia(date) === todayInZambia"));
-  assert.ok(webSearchModule.includes("const exactTodayResults = allResults.filter(isPublishedToday)"));
-  assert.ok(webSearchModule.includes("allResults = exactTodayResults"));
-  assert.ok(webSearchModule.includes("Bing, GDELT and configured search APIs already return a wider date"));
-  assert.ok(webSearchModule.includes("ageDays >= 0 && ageDays <= 7"));
-});
-
-
 test("clear-all memory queries Firestore by owner before clearing local state", () => {
   assert.match(memory, /async function firestoreDeleteUserRecordsAndWait\(collection, userId\)/);
   assert.match(memory, /\.where\("userId", "==", userId\)/);
@@ -676,24 +633,6 @@ test("clear-all memory queries Firestore by owner before clearing local state", 
   const route = memory.slice(start, end);
   assert.match(route, /firestoreDeleteUserRecordsAndWait\("zedMemories", normalizedUserId\)/);
   assert.match(route, /firestoreDeleteUserRecordsAndWait\("zedProjects", normalizedUserId\)/);
-});
-
-test("chat API suppresses football source links and validates generic web-source links", () => {
-  const start = server.indexOf('app.post(\n  "/api/chat"');
-  const end = server.indexOf("// ============================================================\n// FRONTEND FALLBACK", start);
-  const route = server.slice(start, end);
-  assert.match(route, /webSources:\s*\(!isFootballRequest \|\| isFootballNews\) && Array\.isArray\(searchData\?\.results\)/);
-  assert.match(route, /const currentInformation = searchData && \(!isFootballRequest \|\| isFootballNews\)/);
-  assert.match(route, /const newsIntelligence =\s*searchData && isFootballNews/);
-  assert.match(route, /currentNewsOutputContract/);
-  assert.match(route, /const webEvidence = searchData && \(!isFootballRequest \|\| isFootballNews\)/);
-  assert.match(route, /For football data and prediction requests, use retrieved web results as supporting evidence/);
-  assert.match(route, /const assistantAnswer = isFootballRequest/);
-  assert.ok(route.includes(".replace(/https?:\\/\\/"));
-  assert.match(route, /Keep the answer compact and results-focused/);
-  assert.match(route, /Prediction withheld/);
-  assert.match(route, /\["http:", "https:"\]\.includes\(parsed\.protocol\)/);
-  assert.match(route, /\.slice\(0, 12\)/);
 });
 
 test("GENESIS football predictions require verified numeric provenance and disclose data limitations", () => {
@@ -801,8 +740,7 @@ test("sidebar open and close operations synchronize accessibility attributes", (
 test("health endpoint reports the public app name and safe provider readiness", () => {
   assert.match(server, /service:\s*"zed"/);
   assert.match(server, /apiFootball:\s*Boolean\(process\.env\.API_FOOTBALL_KEY \|\| process\.env\.RAPIDAPI_KEY\)/);
-  assert.match(server, /searchProviders:\s*getSearchProviderStatus\(\)\.map\(\(\{ id, label, enabled \}\) => \(\{ id, label, enabled \}\)\)/);
-  assert.doesNotMatch(server, /searchProviders:[\s\S]{0,250}(?:API_KEY|API_TOKEN)/);
+  assert.doesNotMatch(server, /getSearchProviderStatus|searchProviders|zed_web_search|zed_news_search/);
 });
 
 
@@ -903,13 +841,6 @@ test("single-team football analysis resolves the actual team record before fixtu
   assert.match(server, /getUpcomingTeamFixture\(requestedTeam\.name\)/);
 });
 
-test("news search resolves aggregator redirects before enforcing article-level publisher links", () => {
-  assert.ok(webSearchModule.includes("if (newsRequest) {"));
-  assert.ok(webSearchModule.includes("allResults = await resolveNewsAggregatorResults(allResults)"));
-  assert.ok(webSearchModule.includes("deduplicateResults("));
-  assert.ok(webSearchModule.includes("isDirectArticleUrl(result.url) && !isGenericNewsLandingPage(result)"));
-});
-
 test("GENESIS owns football predictions and receives evidence rather than legacy forecasts", () => {
   assert.match(server, /getFootballPredictionEvidence/);
   assert.match(server, /evidence only; no ACE prediction was calculated/);
@@ -989,30 +920,10 @@ test("chat message pane supports touch scrolling on mobile browsers", () => {
 });
 
 
-test("GENESIS web and news tools preserve source, date and provider provenance", () => {
-  assert.match(server, /publishedAt: String\(item\?\.published \|\| item\?\.pubDate \|\| item\?\.date \|\| item\?\.publishedAt \|\| ""\)/);
-  assert.match(server, /dateLabel: String\(item\?\.dateLabel \|\| ""\)/);
-  assert.match(server, /indexedAt: String\(item\?\.indexedAt \|\| ""\)/);
-  assert.match(server, /provider: String\(item\?\.provider \|\| ""\)/);
-  assert.match(server, /item\?\.snippet \|\| item\?\.summary \|\| item\?\.description/);
-});
-
-
-test("general current-news prompts do not receive football-specific intelligence and enforce count and article links", () => {
-  assert.match(server, /const currentInformation = searchData && \(!isFootballRequest \|\| isFootballNews\)/);
-  assert.match(server, /const newsIntelligence =\s*searchData && isFootballNews/);
-  assert.match(server, /const currentNewsEvidenceCount = Array\.isArray\(searchData\?\.results\)/);
-  assert.match(server, /Verified article pages available to this response: \$\{currentNewsEvidenceCount\}/);
-  assert.match(server, /state plainly that only three of five passed the page checks/);
-  assert.match(server, /clickable Markdown link using its exact supplied article URL/);
-  assert.match(server, /A matching headline proves neither the story's factual claims/);
-  assert.match(server, /currentNewsOutputContract,/);
-});
-
-test("GENESIS provider status includes API-Football readiness and configured alternatives", () => {
+test("GENESIS provider status reports football integrations without web search", () => {
   assert.match(server, /intelligence: getFootballIntelligenceStatus\(\)/);
   assert.match(server, /configuredProviders: getFootballProviderStatus\(\)/);
-  assert.match(server, /webSearch: getSearchProviderStatus\(\)/);
+  assert.doesNotMatch(server, /getSearchProviderStatus|zed_web_search|zed_news_search|searchProviders/);
 });
 
 

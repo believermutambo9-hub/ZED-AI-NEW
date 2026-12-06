@@ -187,7 +187,7 @@ async function runGenesisBrainSelfTest() {
   const result = await genesisBrainClient.dispatch({
     prompt: [
       "This is an automated Zed runtime readiness check.",
-      "Do not use external tools or retrieve web data for this check.",
+      "Do not use external tools or retrieve outside information for this check.",
       "Reply with the exact phrase ZED IS READY and nothing else."
     ].join(" "),
     userRequest: "Internal Zed runtime readiness check. Reply exactly: ZED IS READY.",

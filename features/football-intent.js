@@ -11,8 +11,8 @@ export function shouldUseFootballPrediction(message = "") {
  * rather than requesting a forecast for a particular fixture.
  */
 export function isFootballPredictionProcessQuestion(message = "") {
-  const text = String(message).toLowerCase().replace(/\\s+/g, " ").trim();
-  const asksForExplanation = /\\b(?:how (?:do|does|would|can|will)|explain|describe|walk me through|what (?:is|are) the (?:process|method|approach|steps|criteria))\\b/i.test(text);
-  const asksAboutResearch = /\\b(?:research|verify|verification|evidence|sources|data|process|method|approach|criteria|steps)\\b/i.test(text);
+  const text = String(message).toLowerCase().replace(/\s+/g, " ").trim();
+  const asksForExplanation = /\b(?:how (?:do|does|would|can|will)|explain|describe|walk me through|what (?:is|are) the (?:process|method|approach|steps|criteria))\b/i.test(text);
+  const asksAboutResearch = /\b(?:research|verify|verification|evidence|sources|data|process|method|approach|criteria|steps)\b/i.test(text);
   return asksForExplanation && asksAboutResearch;
 }

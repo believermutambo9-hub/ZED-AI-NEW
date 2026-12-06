@@ -204,7 +204,7 @@ test("explicit web-search detection recognises natural search and research reque
 test("web search limits slow fallback calls and avoids redundant primary news requests", () => {
   assert.match(webSearchSource, /async function fetchText\([\s\S]*?timeoutMs = FETCH_TIMEOUT/);
   assert.match(webSearchSource, /await fetchText\(url, \{\}, 3000\)/);
-  assert.match(webSearchSource, /searchGoogleNews\(query, recentRequest, todayRequest\),\s*searchBingNews\(query, recentRequest, todayRequest\)/);
+  assert.match(webSearchSource, /searchGoogleNews\(query, recentRequest, todayRequest\),\s*searchZedWebService\(query, \{ recentRequest, todayRequest, newsRequest \}\)/);
   assert.ok(webSearchSource.includes("DuckDuckGo remains available as a"));
   assert.ok(webSearchSource.includes("secondary fallback for rewritten queries"));
 });

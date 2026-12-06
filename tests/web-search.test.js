@@ -14,6 +14,7 @@ import {
   deduplicateResults,
   isGenericNewsLandingPage,
   isRecentPublisherDatedArticle,
+  filterVerifiedSearchResults,
   getWebSearchContext
 } from "../web-search.js";
 
@@ -200,4 +201,42 @@ test("latest-news results require a recent absolute publication date from the pu
   assert.equal(isRecentPublisherDatedArticle({ verification: { pagePublishedAt: "2026-11-20T09:30:00Z" }, published: "2026-12-04" }, now), false);
   assert.equal(isRecentPublisherDatedArticle({ verification: {}, published: "2026-12-04" }, now), false);
   assert.equal(isRecentPublisherDatedArticle({ verification: { pagePublishedAt: "2026-12-06T09:30:00Z" } }, now), false);
+});
+
+
+test("GENESIS page verification keeps older match evidence without a seven-day news cutoff", () => {
+  const historicalPage = {
+    title: "Elche CF results and fixtures",
+    url: "https://www.espn.com/soccer/team/fixtures/_/id/10299",
+    verification: {
+      status: "page_retrieved_headline_matched",
+      pageRetrieved: true,
+      readableTextAvailable: true,
+      headlineMatched: true,
+      pagePublishedAt: "2026-10-01T10:00:00Z",
+      articleText: "Elche CF completed match results and scores."
+    }
+  };
+  const verifiedForPrediction = filterVerifiedSearchResults([historicalPage], {
+    newsRequest: true,
+    recentRequest: true,
+    verifyPages: true
+  });
+  assert.equal(verifiedForPrediction.length, 1);
+  const currentNewsOnly = filterVerifiedSearchResults([historicalPage], {
+    newsRequest: true,
+    recentRequest: true,
+    verifyPages: false
+  });
+  assert.equal(currentNewsOnly.length, 0);
+});
+
+test("GENESIS page verification excludes pages that were not retrieved and headline-matched", () => {
+  const candidates = [
+    { title: "Search snippet only", url: "https://www.espn.com/soccer/story", verification: { status: "page_unavailable" } },
+    { title: "Readable but mismatched", url: "https://www.bbc.com/sport/football/123", verification: { status: "page_retrieved_headline_mismatch" } },
+    { title: "Verified page", url: "https://www.reuters.com/sports/soccer/story", verification: { status: "page_retrieved_headline_matched" } }
+  ];
+  const verified = filterVerifiedSearchResults(candidates, { verifyPages: true });
+  assert.deepEqual(verified.map(item => item.title), ["Verified page"]);
 });

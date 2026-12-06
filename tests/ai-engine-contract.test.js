@@ -6,8 +6,6 @@ import { ZED_CORE_INSTRUCTIONS } from "../features/ai-instructions.js";
 const server = await readFile(new URL("../server.js", import.meta.url), "utf8");
 const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const appSource = await readFile(new URL("../app.js", import.meta.url), "utf8");
-const webSearchSource = await readFile(new URL("../web-search.js", import.meta.url), "utf8");
-const articleVerificationSource = await readFile(new URL("../features/article-verification.js", import.meta.url), "utf8");
 const interfaceHtml = await readFile(new URL("../interface.html", import.meta.url), "utf8");
 const voiceSource = await readFile(new URL("../voice-mode.js", import.meta.url), "utf8");
 const voiceCss = await readFile(new URL("../voice-mode.css", import.meta.url), "utf8");
@@ -29,12 +27,6 @@ test("Zed is the only public assistant identity across chat, voice and the inter
   assert.match(interfaceHtml, /<strong>Zed Predictions<\/strong>/);
   assert.doesNotMatch(interfaceHtml, /\b(?:ACE|GENESIS)\b/i);
   assert.doesNotMatch(appSource, /ACE prediction history|ACE Prediction Tracker|using ACE/i);
-});
-
-test("news search rejects generic technology landing pages, journal indexes and FAQ pages", () => {
-  assert.match(webSearchSource, /function isGenericNewsLandingPage\(result = \{\}\)/);
-  assert.match(webSearchSource, /!isGenericNewsLandingPage\(result\)/);
-  assert.match(webSearchSource, /general section pages, journal indexes or FAQ\/reference pages/);
 });
 
 test("Zed's response style avoids decorative asterisks and emphasis markup", () => {
@@ -107,12 +99,12 @@ test("personal-memory questions load the user profile instead of keyword-only ma
   assert.match(server, /if \(isPersonalMemoryQuestion\(userMessage\)\)/);
   assert.match(server, /getUserMemories\(userId, \{ limit: 30 \}\)/);
   assert.match(ZED_CORE_INSTRUCTIONS, /Never say or imply that this is the user's first conversation/i);
-  assert.match(server, /!isPersonalMemoryQuestion\(userMessage\)\s*&&\s*\(isCurrentInformationQuestion\(userMessage\)\s*\|\|\s*isFootballRequest\)/);
+  assert.match(server, /isCurrentInformationQuestion\(userMessage\)/);
 });
 
 test("current-information detection matches whole words and does not treat know as now", () => {
   assert.match(server, /new RegExp\("\(\^\|\[\^a-z0-9\]\)" \+ escaped \+ "\(\$\|\[\^a-z0-9\]\)"/);
-  assert.match(server, /"know" contain "now", incorrectly triggering web search/);
+  assert.match(server, /"know" contain "now", incorrectly triggering live-information detection/);
   const detectorStart = server.indexOf("// Match complete words/phrases only.");
   const detectorEnd = server.indexOf("// FOOTBALL DETECTION", detectorStart);
   const detector = server.slice(detectorStart, detectorEnd);
@@ -183,70 +175,6 @@ test("voice startup has bounded token and Live setup waits and releases failed s
   assert.match(voiceSource, /active = false;[\s\S]{0,250}setupReady = false/);
   assert.match(voiceSource, /window\.zedVoiceSetEnabled\?\.\(false\)/);
 });
-
-test("explicit web-search detection recognises natural search and research requests", () => {
-  const detectorStart = server.indexOf('function isExplicitWebSearchRequest(message = "")');
-  const detectorEnd = server.indexOf("\n}\n\nfunction isCurrentInformationQuestion", detectorStart);
-  assert.ok(detectorStart >= 0 && detectorEnd > detectorStart, "explicit web-search detector must exist");
-  const detector = server.slice(detectorStart, detectorEnd);
-  assert.match(detector, /\\b/);
-  assert.match(detector, /search\(\?:\\s\+/);
-  assert.match(detector, /internet/);
-  assert.match(detector, /research/);
-  assert.match(detector, /look\\s\+up/);
-  assert.match(detector, /find\\s\+\(\?:information\|sources\|articles\)/);
-  assert.match(detector, /find\\s\+out\\s\+about/);
-  assert.match(detector, /browse/);
-});
-
-
-
-test("web search limits slow fallback calls and avoids redundant primary news requests", () => {
-  assert.match(webSearchSource, /async function fetchText\([\s\S]*?timeoutMs = FETCH_TIMEOUT/);
-  assert.match(webSearchSource, /await fetchText\(url, \{\}, 3000\)/);
-  assert.match(webSearchSource, /searchGoogleNews\(query, recentRequest, todayRequest\),\s*searchZedWebService\(query, \{ recentRequest, todayRequest, newsRequest \}\)/);
-  assert.ok(webSearchSource.includes("DuckDuckGo remains available as a"));
-  assert.ok(webSearchSource.includes("secondary fallback for rewritten queries"));
-});
-
-test("source panel displays publisher-page retrieval status without overstating claim verification", () => {
-  assert.match(appSource, /Sources — publisher pages checked where possible/);
-  assert.match(appSource, /page_retrieved_headline_matched/);
-  assert.match(appSource, /claims not independently corroborated/);
-  assert.match(webSearchSource, /verifyArticlePages\(finalResults\)/);
-  assert.match(webSearchSource, /Publisher page retrieved/);
-  assert.match(webSearchSource, /Publisher article excerpt/);
-});
-
-test("publisher page retrieval is bounded, HTTPS-only, and feeds page evidence into Zed", () => {
-  assert.match(webSearchSource, /verifyArticlePages\(finalResults\)/);
-  assert.match(articleVerificationSource, /MAX_ARTICLES_PER_SEARCH = 5/);
-  assert.match(articleVerificationSource, /MAX_HTML_BYTES = 1024 \* 1024/);
-  assert.match(articleVerificationSource, /MAX_REDIRECTS = 3/);
-  assert.match(articleVerificationSource, /url\.protocol !== "https:"/);
-  assert.match(articleVerificationSource, /resolvePublicHost/);
-  assert.match(articleVerificationSource, /isPublicAddress/);
-  assert.match(articleVerificationSource, /export async function resolveSafeArticleUrl/);
-  assert.match(articleVerificationSource, /lookup: \(_hostname, _options, callback\)/);
-  assert.match(articleVerificationSource, /const absoluteTimeout = setTimeout/);
-  assert.match(articleVerificationSource, /publisher_page_timeout/);
-  assert.match(webSearchSource, /resolveSafeArticleUrl\(url, \{ timeoutMs: 3500 \}\)/);
-  assert.match(webSearchSource, /workerCount = Math.min\(5, results.length\)/);
-  assert.match(server, /Retrieved publisher page excerpt/);
-  assert.match(server, /pageRetrieved: Boolean\(source\.verification\?\.pageRetrieved\)/);
-  assert.match(server, /readableTextAvailable: Boolean\(source\.verification\?\.readableTextAvailable\)/);
-});
-
-test("current information requires direct article links and separates publication from event dates", async () => {
-  const source = await readFile(new URL("../features/current-information.js", import.meta.url), "utf8");
-  assert.match(source, /every news item in the answer MUST include its/);
-  assert.match(source, /actual supplied article URL as a clickable Markdown link/);
-  assert.match(source, /A newly published roundup, recap, or weekly-top-stories page/);
-  assert.match(source, /publication date/);
-  assert.match(source, /date the reported event actually happened/);
-  assert.match(source, /do not imply that it happened today/);
-});
-
 
 test("GENESIS is the only Zed chat brain; the independent Ollama brain is removed", () => {
   assert.match(server, /return genesisBrainClient\.dispatch\(/);

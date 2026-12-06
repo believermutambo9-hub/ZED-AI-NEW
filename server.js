@@ -29,7 +29,8 @@ import {
   detectFootballTeam,
   getDetectedFootballTeam,
   detectFootballLeague,
-  getFootballRequestType
+  getFootballRequestType,
+  isExplicitMatchupPredictionRequest
 } from "./features/football.js";
 
 import { webSearch, isDirectArticleUrl, extractDomain, getSearchProviderStatus } from "./web-search.js";
@@ -1060,7 +1061,7 @@ function shouldUseFootballData(
   ];
 
   const hasStructuredDataIntent = dataWords.some(word => text.includes(word));
-  if (hasStructuredDataIntent) return true;
+  if (hasStructuredDataIntent || isExplicitMatchupPredictionRequest(message)) return true;
 
   // Natural football-analysis requests often describe the task without using
   // one of the legacy trigger phrases (for example, "analyse Arsenal's next

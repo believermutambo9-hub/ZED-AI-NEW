@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { extractMatchup, getAcePredictionChatData, getFootballPredictionEvidence } from "../features/ace-engine.js";
 import { PredictionEngine, poissonPmf } from "../ace/models/engine.ts";
+import { isExplicitMatchupPredictionRequest } from "../features/football.js";
 import { MonteCarloSimulator } from "../ace/simulation/monteCarlo.ts";
 
 test("Zed withholds predictions when the fixture and recent team history are unverified", async () => {
@@ -166,4 +167,13 @@ test("ACE attaches web and Zed evidence without silently changing numerical prob
   assert.equal(result.evidence.crossSource.webResearch.length, 1);
   assert.equal("url" in result.evidence.crossSource.webResearch[0], false);
   assert.equal(result.evidence.crossSource.webNewsAppliedToNumericProbabilities, false);
+});
+
+
+test("direct matchup predictions are routed to football analysis even for unlisted clubs", () => {
+  assert.equal(isExplicitMatchupPredictionRequest("Predict this game Elche CF vs Sevilla FC"), true);
+  assert.equal(isExplicitMatchupPredictionRequest("Predict Osasuna vs Elche CF"), true);
+  assert.equal(isExplicitMatchupPredictionRequest("Analyse Barcelona versus Real Madrid"), true);
+  assert.equal(isExplicitMatchupPredictionRequest("Tell me the history of Elche CF vs Sevilla FC"), false);
+  assert.equal(isExplicitMatchupPredictionRequest("Predict the weather in Lusaka"), false);
 });

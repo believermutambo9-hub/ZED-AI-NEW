@@ -580,6 +580,15 @@ function getDetectedFootballTeam(message = "") {
    REQUEST TYPE
 ------------------------------------------------------- */
 
+// Recognise prediction requests written as a direct matchup even when neither
+// club is in the legacy short-name allowlist (for example, Elche CF vs Sevilla FC).
+function isExplicitMatchupPredictionRequest(message = "") {
+  const text = clean(message);
+  const asksForPrediction = /\\b(?:predict|prediction|forecast|analyse|analyze|analysis)\\b/.test(text);
+  const hasMatchupSeparator = /\\b(?:vs(?:\\.|\\b)|versus|against|between)\\b/.test(text);
+  return asksForPrediction && hasMatchupSeparator;
+}
+
 function getFootballRequestType(
   message = ""
 ) {
@@ -2421,5 +2430,6 @@ export {
   detectFootballTeam,
   getDetectedFootballTeam,
   detectFootballLeague,
-  getFootballRequestType
+  getFootballRequestType,
+  isExplicitMatchupPredictionRequest
 };

@@ -1068,6 +1068,88 @@ export function getSearchProviderStatus() {
   ];
 }
 
+function getWebSearchServiceConfig() {
+  const rawUrl = String(process.env.WEB_SEARCH_SERVICE_URL || "").trim();
+  const apiKey = String(process.env.WEB_SEARCH_SERVICE_API_KEY || "").trim();
+  if (!rawUrl || !apiKey || /^MY_/i.test(rawUrl) || /^MY_/i.test(apiKey)) return null;
+  try {
+    const url = new URL(rawUrl);
+    const host = url.hostname.toLowerCase();
+    const privateHttpHost =
+      host === "localhost" || host === "web-search" ||
+      host.endsWith(".internal") || host.endsWith(".local") ||
+      !host.includes(".") ||
+      /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+    if (
+      (url.protocol !== "https:" && !(url.protocol === "http:" && privateHttpHost)) ||
+      url.username || url.password || url.search || url.hash ||
+      (url.pathname !== "/" && url.pathname !== "")
+    ) return null;
+    return { baseUrl: url.origin, apiKey };
+  } catch {
+    return null;
+  }
+}
+
+async function searchZedWebService(query, {
+  recentRequest = false,
+  todayRequest = false,
+  newsRequest = false
+} = {}) {
+  const config = getWebSearchServiceConfig();
+  if (!config) return [];
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6500);
+  try {
+    const response = await fetch(config.baseUrl + "/api/zed/search", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + config.apiKey,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        query: String(query || "").slice(0, 400),
+        mode: "auto",
+        topic: newsRequest ? "news" : "general",
+        timeRange: todayRequest ? "day" : recentRequest ? "week" : null,
+        maxResults: 8,
+        deepAnalysis: false
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      console.warn("Dedicated web search service unavailable; existing search providers will continue.", response.status);
+      return [];
+    }
+    const payload = await response.json();
+    if (payload?.ok !== true || !Array.isArray(payload.sources)) return [];
+    return payload.sources.map(source => {
+      const url = normalizeUrl(source?.url || "");
+      if (!url) return null;
+      return {
+        title: cleanText(source?.title || "Untitled"),
+        url,
+        snippet: cleanText(source?.snippet || source?.content || ""),
+        published: source?.publishedAt || "",
+        publishedAt: source?.publishedAt || "",
+        source: extractDomain(url),
+        domain: extractDomain(url),
+        provider: cleanText(source?.provider || payload?.provider || "zed-web-search"),
+        serviceVerified: Boolean(source?.verified)
+      };
+    }).filter(Boolean);
+  } catch (error) {
+    console.warn(
+      "Dedicated web search service unavailable; existing search providers will continue.",
+      error?.name === "AbortError" ? "request timed out" : "connection failed"
+    );
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 function deduplicateResults(
   results
 ) {
@@ -1128,6 +1210,11 @@ async function runSearchVariant(
     searches.push(secondaryProvider === "duckduckgo"
       ? searchDuckDuckGo(query)
       : searchBingWeb(query));
+  }
+
+  // The dedicated Zed search service runs once for the primary query; local providers remain fallbacks.
+  if (includeKeyedProviders) {
+    searches.push(searchZedWebService(query, { recentRequest, todayRequest, newsRequest }));
   }
 
   // Keyed providers run only for the primary query. Non-primary rewrites use

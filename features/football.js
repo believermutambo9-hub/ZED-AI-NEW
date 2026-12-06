@@ -584,8 +584,8 @@ function getDetectedFootballTeam(message = "") {
 // club is in the legacy short-name allowlist (for example, Elche CF vs Sevilla FC).
 function isExplicitMatchupPredictionRequest(message = "") {
   const text = clean(message);
-  const asksForPrediction = /\\b(?:predict|prediction|forecast|analyse|analyze|analysis)\\b/.test(text);
-  const hasMatchupSeparator = /\\b(?:vs(?:\\.|\\b)|versus|against|between)\\b/.test(text);
+  const asksForPrediction = /\b(?:predict|prediction|forecast|analyse|analyze|analysis)\b/.test(text);
+  const hasMatchupSeparator = /\b(?:vs(?:\.|\b)|versus|against|between)\b/.test(text);
   return asksForPrediction && hasMatchupSeparator;
 }
 

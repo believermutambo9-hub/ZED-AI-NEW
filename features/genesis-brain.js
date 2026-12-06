@@ -493,8 +493,11 @@ export function createGenesisBrainClient({
         ? data.oracleDetails
         : null;
       const predictionRequested = payloadOverrides.predictionIntent === true;
+      const effectiveFootballEvidence = oracleDetails?.footballEvidence && typeof oracleDetails.footballEvidence === "object"
+        ? oracleDetails.footballEvidence
+        : payloadOverrides.footballEvidence;
       const predictionAppendix = predictionRequested
-        ? formatGenesisPrediction(oracleDetails, payloadOverrides.footballEvidence)
+        ? formatGenesisPrediction(oracleDetails, effectiveFootballEvidence)
         : "";
       let finalAnswer = answer;
 
@@ -517,7 +520,7 @@ export function createGenesisBrainClient({
         verification: data.verification.passed,
         oracleDetails,
         predictionCard: predictionRequested
-          ? buildFootballPredictionCard(oracleDetails, payloadOverrides.footballEvidence)
+          ? buildFootballPredictionCard(oracleDetails, effectiveFootballEvidence)
           : null
       };
     }

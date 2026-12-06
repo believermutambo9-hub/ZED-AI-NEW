@@ -104,7 +104,7 @@ test("personal-memory questions load the user profile instead of keyword-only ma
 
 test("current-information detection matches whole words and does not treat know as now", () => {
   assert.match(server, /new RegExp\("\(\^\|\[\^a-z0-9\]\)" \+ escaped \+ "\(\$\|\[\^a-z0-9\]\)"/);
-  assert.match(server, /"know" contain "now", incorrectly triggering live-information detection/);
+  assert.match(server, /"know" contain "now", incorrectly triggering live-information handling/);
   const detectorStart = server.indexOf("// Match complete words/phrases only.");
   const detectorEnd = server.indexOf("// FOOTBALL DETECTION", detectorStart);
   const detector = server.slice(detectorStart, detectorEnd);

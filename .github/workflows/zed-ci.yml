@@ -126,7 +126,6 @@ jobs:
                   health.memory?.persistentStorage === true &&
                   health.zedRuntime?.ready === true &&
                   health.zedRuntime?.dispatchPassed === true &&
-                  health.zedRuntime?.capabilitiesReady >= 15 &&
                   health.zedRuntime?.capabilitiesReady >= 15;
                 process.exit(ready ? 0 : 1);
               } catch {

@@ -768,7 +768,7 @@ function getCurrentDateForZambia() {
 
 function isExternalResearchRequest(message = "") {
   // Treat natural research and lookup phrasing as an explicit request for live
-  // sources, without making ordinary questions trigger a web search.
+  // sources, without making ordinary questions trigger an external research request.
   return /\b(?:search(?:\s+(?:the\s+)?(?:web|internet|online)|\s+for)?|web\s+search|internet\s+search|look\s+up(?:\s+online|\s+on\s+(?:the\s+)?internet)?|find\s+(?:information|sources|articles)\s+(?:about|on|for)|find\s+out\s+about|research(?:\s+(?:about|on))?|browse(?:\s+(?:the\s+)?web)?)\b/i.test(
     String(message)
   );
@@ -835,7 +835,7 @@ function isCurrentInformationQuestion(
   ];
 
   // Match complete words/phrases only. Substring matching made
-  // "know" contain "now", incorrectly triggering web search.
+  // "know" contain "now", incorrectly triggering live-information handling.
   return words.some(word => {
     const escaped = word.replace(/ /g, "\\s+");
     return new RegExp("(^|[^a-z0-9])" + escaped + "($|[^a-z0-9])", "i").test(text);

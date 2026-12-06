@@ -918,6 +918,15 @@ test("GENESIS provider status reports football integrations without web search",
   assert.doesNotMatch(server, /getSearchProviderStatus|zed_web_search|zed_news_search|searchProviders/);
 });
 
+test("external research is explicitly disconnected and no search routes remain", () => {
+  assert.match(server, /status: "external_search_disconnected"/);
+  assert.match(server, /External research search is currently disconnected from Zed/);
+  assert.doesNotMatch(server, /from "\.\/web-search\.js"/);
+  assert.doesNotMatch(server, /case "zed_web_search"|case "zed_news_search"/);
+  assert.match(app, /id="zedExternalResearch"/);
+  assert.match(app, /Not connected/);
+});
+
 
 test("Health reports API-Football enabled state without exposing credentials", () => {
   assert.match(server, /apiFootballEnabled:\s*getFootballIntelligenceStatus\(\)\.apiFootballEnabled/);

@@ -381,12 +381,12 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
         }
         let data;
         const requestedTeam = getDetectedFootballTeam(query);
-        if (requestedTeam && /\\b(upcoming|next|fixture|scheduled)\\b/i.test(query)) {
+        if (requestedTeam && /\b(upcoming|next|fixture|scheduled)\b/i.test(query)) {
           const fixture = await getUpcomingTeamFixture(requestedTeam.name);
           data = fixture
             ? { kind: "upcoming_fixture", fixture }
             : await footballTeamFeature(query);
-        } else if (requestedTeam && /\\b(form summary|recent form|team form)\\b/i.test(query)) {
+        } else if (requestedTeam && /\b(form summary|recent form|team form)\b/i.test(query)) {
           // Return the structured form object rather than only a prose results list.
           data = await footballTeamFeature(requestedTeam.name);
         } else if (detectFootballTeam(query)) data = await footballTeamFeature(query);

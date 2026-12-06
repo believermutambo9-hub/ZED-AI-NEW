@@ -1024,8 +1024,8 @@ function renderSettingsPage(page) {
           <span id="zedIntelligenceAssistant" class="settings-status" role="status">Checking…</span>
         </div>
         <div class="settings-row">
-          <div><div class="settings-label">Live information</div><div class="settings-help">Availability of connected web information sources.</div></div>
-          <span id="zedIntelligenceSearch" class="settings-status" role="status">Checking…</span>
+          <div><div class="settings-label">External research</div><div class="settings-help">Your chosen search connection has been removed and is awaiting reconnection.</div></div>
+          <span id="zedExternalResearch" class="settings-status" role="status">Not connected</span>
         </div>
       </div>
       <div class="settings-help" id="zedIntelligenceCheckedAt" aria-live="polite"></div>
@@ -1034,20 +1034,22 @@ function renderSettingsPage(page) {
     `;
     const refresh = async () => {
       const assistant = content.querySelector("#zedIntelligenceAssistant");
-      const search = content.querySelector("#zedIntelligenceSearch");
+      const search = content.querySelector("#zedExternalResearch");
       const checked = content.querySelector("#zedIntelligenceCheckedAt");
       const errorBox = content.querySelector("#zedIntelligenceError");
       if (assistant) assistant.textContent = "Checking…";
-      if (search) search.textContent = "Checking…";
+      if (search) search.textContent = "Not connected";
       if (errorBox) errorBox.textContent = "";
       try {
         const response = await apiFetch("/api/settings/intelligence");
         const data = await response.json();
         if (!response.ok || !data.ok) throw new Error(data.error || "Status could not be loaded.");
         if (assistant) assistant.textContent = data.assistant?.ready ? "Available" : "Not ready";
-        if (search) search.textContent = data.liveInformation?.available
-          ? "Available · " + Number(data.liveInformation.enabledSources || 0) + " sources"
-          : "Unavailable";
+        if (search) search.textContent = data.liveInformation?.status === "external_search_disconnected"
+          ? "Not connected"
+          : data.liveInformation?.available
+            ? "Available"
+            : "Not connected";
         if (checked) checked.textContent = data.assistant?.checkedAt
           ? "Last readiness check: " + new Date(data.assistant.checkedAt).toLocaleString()
           : "No readiness check time is available.";
@@ -2163,51 +2165,6 @@ function renderMessages() {
       content.appendChild(fileChip);
     }
     // Display search-result links without implying article-page verification.
-    if (message.role === "assistant" && Array.isArray(message.webSources) && message.webSources.length) {
-      const sourcePanel = document.createElement("section");
-      sourcePanel.className = "web-sources";
-      sourcePanel.style.cssText = "margin-top:14px;padding-top:10px;border-top:1px solid rgba(255,255,255,.10);display:flex;flex-direction:column;gap:8px;";
-      const sourceHeading = document.createElement("div");
-      sourceHeading.textContent = "Sources — publisher pages checked where possible";
-      sourceHeading.style.cssText = "font-size:12px;font-weight:600;color:var(--text-secondary,#a0a0a0);";
-      sourcePanel.appendChild(sourceHeading);
-
-      for (const source of message.webSources.slice(0, 8)) {
-        let parsedUrl;
-        try {
-          parsedUrl = new URL(source.url);
-        } catch {
-          continue;
-        }
-        if (!["http:", "https:"].includes(parsedUrl.protocol)) continue;
-
-        const link = document.createElement("a");
-        link.href = parsedUrl.href;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = source.title || source.source || parsedUrl.hostname;
-        link.style.cssText = "color:var(--text-secondary,#a0a0a0);font-size:13px;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;";
-        link.title = [source.source, source.published, source.pagePublishedAt].filter(Boolean).join(" · ");
-        sourcePanel.appendChild(link);
-
-        const verificationLabel = document.createElement("div");
-        verificationLabel.style.cssText = "font-size:11px;color:var(--text-tertiary,var(--text-secondary,#888));margin-top:-5px;overflow-wrap:anywhere;";
-        const status = source.verificationStatus || "not_checked";
-        verificationLabel.textContent = status === "page_retrieved_headline_matched"
-          ? "Publisher page opened · headline matched · claims not independently corroborated"
-          : status === "page_retrieved_headline_mismatch"
-            ? "Publisher page opened · headline mismatch"
-            : status === "page_retrieved_insufficient_text"
-              ? "Publisher page opened · insufficient readable article text"
-              : status === "page_unavailable"
-                ? "Publisher page could not be checked"
-                : status === "not_checked_limit"
-                  ? "Not checked · verification limit reached"
-                  : "Publisher page not checked";
-        sourcePanel.appendChild(verificationLabel);
-      }
-      if (sourcePanel.childElementCount > 1) wrapper.appendChild(sourcePanel);
-    }
 
     // Provide a safe copy action for each message without interpreting text as HTML.
     const actions = document.createElement("div");
@@ -2674,8 +2631,6 @@ async function sendMessage() {
     state.messages.push({
       role:"assistant",
       content: assistantAnswer,
-      webSearch: data.webSearch === true,
-      webSources: Array.isArray(data.webSources) ? data.webSources : [],
       predictionCard: data.predictionCard && typeof data.predictionCard === "object"
         ? data.predictionCard
         : null
@@ -3475,7 +3430,7 @@ function openExploreView() {
     featureCard("Study assistant", "Get explanations, guided lessons, summaries and practice questions.", "Start studying", () => { closeFeaturePanel(); messageInput.value = "Help me study: "; messageInput.focus(); }),
     featureCard("CV and cover letter maker", "Build a professional CV, tailor work experience and prepare job applications using details you provide.", "Create a CV", () => { closeFeaturePanel(); messageInput.value = "Help me create a professional CV. Ask me for the information you need: "; messageInput.focus(); }),
     featureCard("Business assistant", "Work through business ideas, planning, marketing and practical documents.", "Explore business", () => { closeFeaturePanel(); messageInput.value = "Help me with a business task: "; messageInput.focus(); }),
-    featureCard("Research assistant", "Research a topic, compare evidence and organise findings. Ask for current sources when freshness matters.", "Start research", () => { closeFeaturePanel(); messageInput.value = "Research this topic and provide reliable sources: "; messageInput.focus(); }),
+    featureCard("Research assistant", "Organise a topic, compare information you provide and structure findings.", "Start research", () => { closeFeaturePanel(); messageInput.value = "Help me research this topic using the information I provide: "; messageInput.focus(); }),
     featureCard("File analysis", "Upload supported documents, spreadsheets, code or images for analysis.", "Upload a file", () => { closeFeaturePanel(); fileInput?.click(); }),
     featureCard("Football analysis", "Ask about fixtures, results, team data and match analysis where reliable data is available.", "Analyse a match", () => { closeFeaturePanel(); messageInput.value = "Analyse this football match using available verified data: "; messageInput.focus(); })
   );

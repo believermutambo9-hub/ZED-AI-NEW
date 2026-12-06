@@ -76,15 +76,11 @@ jobs:
                   health.ok === true &&
                   health.service === "zed" &&
                   health.deployCommit === process.env.GITHUB_SHA &&
-                  health.webSearch === true &&
-                  health.newsIntelligence === true &&
                   health.memory?.ready === true &&
                   health.memory?.persistentStorage === true &&
                   health.zedRuntime?.ready === true &&
                   health.zedRuntime?.dispatchPassed === true &&
-                  health.zedRuntime?.capabilitiesReady >= 15 &&
-                  Array.isArray(health.searchProviders) &&
-                  health.searchProviders.some(provider => provider.enabled === true);
+                  health.zedRuntime?.capabilitiesReady >= 15;
                 process.exit(ready ? 0 : 1);
               } catch {
                 process.exit(1);
@@ -103,7 +99,6 @@ jobs:
           console.log(JSON.stringify({
             target: process.env.HEALTH_TARGET,
             service: health.service,
-            searchProviders: health.searchProviders.filter(provider => provider.enabled).map(provider => provider.label),
             persistentStorage: health.memory.persistentStorage,
             zedRuntime: health.zedRuntime,
             apiFootballKeyConfigured: health.apiFootball,
@@ -127,15 +122,11 @@ jobs:
                   health.ok === true &&
                   health.service === "zed" &&
                   health.deployCommit === process.env.GITHUB_SHA &&
-                  health.webSearch === true &&
-                  health.newsIntelligence === true &&
                   health.memory?.ready === true &&
                   health.memory?.persistentStorage === true &&
                   health.zedRuntime?.ready === true &&
                   health.zedRuntime?.dispatchPassed === true &&
-                  health.zedRuntime?.capabilitiesReady >= 15 &&
-                  Array.isArray(health.searchProviders) &&
-                  health.searchProviders.some(provider => provider.enabled === true);
+                  health.zedRuntime?.capabilitiesReady >= 15;
                 process.exit(ready ? 0 : 1);
               } catch {
                 process.exit(1);
@@ -154,7 +145,6 @@ jobs:
           console.log(JSON.stringify({
             target: process.env.HEALTH_TARGET,
             service: health.service,
-            searchProviders: health.searchProviders.filter(provider => provider.enabled).map(provider => provider.label),
             persistentStorage: health.memory.persistentStorage,
             zedRuntime: health.zedRuntime,
             apiFootballKeyConfigured: health.apiFootball,

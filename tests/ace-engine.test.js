@@ -132,10 +132,9 @@ test("xG model keeps all 1X2 probabilities non-negative for extreme mismatches",
 });
 
 
-test("ACE attaches web and Zed evidence without silently changing numerical probabilities", async () => {
+test("ACE keeps structured football evidence separate from numerical prediction inputs", async () => {
   const result = await getAcePredictionChatData("Predict Arsenal vs Chelsea", {
-    webSearchUsed: true,
-    zedFootballData: "ESPN fixture evidence",
+    zedFootballData: "Verified structured fixture evidence",
     evidence: {
       provider: "API-Football v3",
       providerConfigured: true,
@@ -153,20 +152,12 @@ test("ACE attaches web and Zed evidence without silently changing numerical prob
       sampleMatchesCount: 5,
       missingInputs: [],
       sources: ["API-Football v3"]
-    },
-    webSearchResults: [{
-      title: "Arsenal vs Chelsea team news",
-      source: "Example source",
-      published: "Today",
-      url: "https://example.com/team-news",
-      snippet: "A reported team update."
-    }]
+    }
   });
   assert.equal(result.evidence.crossSource.zedFootballDataAvailable, true);
-  assert.equal(result.evidence.crossSource.webSearchUsed, true);
-  assert.equal(result.evidence.crossSource.webResearch.length, 1);
-  assert.equal("url" in result.evidence.crossSource.webResearch[0], false);
-  assert.equal(result.evidence.crossSource.webNewsAppliedToNumericProbabilities, false);
+  assert.equal("webResearch" in result.evidence.crossSource, false);
+  assert.equal("webSearchUsed" in result.evidence.crossSource, false);
+  assert.equal(result.evidence.crossSource.note.includes("structured football-provider"), true);
 });
 
 

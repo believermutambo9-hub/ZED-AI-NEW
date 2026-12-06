@@ -147,9 +147,6 @@ export async function getAcePredictionChatData(message = "", options = {}) {
         sources: evidence.sources || [],
         crossSource: {
           zedFootballDataAvailable: Boolean(options.zedFootballData),
-          webSearchUsed: Boolean(options.webSearchUsed),
-          webResearch: [],
-          webNewsAppliedToNumericProbabilities: false
         }
       },
       persistence: { saved: false, settlementTracked: false }
@@ -203,30 +200,6 @@ export async function getAcePredictionChatData(message = "", options = {}) {
     evidence
   });
 
-  const webResearch = (Array.isArray(options.webSearchResults) ? options.webSearchResults : [])
-    .filter(item => {
-      const text = String(item?.title || "") + " " + String(item?.snippet || item?.summary || "");
-      const normalized = text.toLowerCase();
-      const hasHome = normalized.includes(matchup.homeTeam.toLowerCase());
-      const hasAway = normalized.includes(matchup.awayTeam.toLowerCase());
-      return hasHome && hasAway;
-    })
-    .slice(0, 8)
-    .map(item => {
-      const url = String(item?.url || "").slice(0, 1000);
-      let sourceDomain = String(item?.domain || "");
-      try { if (url) sourceDomain = new URL(url).hostname.replace(/^www\./, ""); } catch { /* retain supplied domain */ }
-      return {
-        title: String(item?.title || "Untitled").slice(0, 240),
-        source: String(item?.source || sourceDomain || "Unknown source").slice(0, 120),
-        provider: String(item?.provider || "Zed web search").slice(0, 80),
-        sourceDomain: sourceDomain.slice(0, 160),
-        publishedAt: String(item?.published || item?.pubDate || item?.date || "").slice(0, 80) || null,
-        retrievedAt: new Date().toISOString(),
-        snippet: String(item?.snippet || item?.summary || item?.description || "").slice(0, 1200)
-      };
-    })
-    .filter(item => item.url || item.snippet);
   const dataEnriched = Boolean(evidence.hasTeamRatings);
   const mode = evidence.fixture
     ? (dataEnriched ? "verified_fixture_with_recent_form" : "verified_fixture_limited_history")
@@ -281,10 +254,7 @@ export async function getAcePredictionChatData(message = "", options = {}) {
       sources: evidence.sources || [],
       crossSource: {
         zedFootballDataAvailable: Boolean(options.zedFootballData),
-        webSearchUsed: Boolean(options.webSearchUsed),
-        webResearch,
-        webNewsAppliedToNumericProbabilities: false,
-        note: "Zed/ESPN and web results are cross-checking context. Only validated structured provider inputs are passed into the numerical model; qualitative reports are not converted into invented probability adjustments."
+        note: "Only validated structured football-provider inputs are passed into the numerical model; qualitative reports are not converted into invented probability adjustments."
       }
     },
     persistence: {

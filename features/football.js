@@ -1768,7 +1768,8 @@ async function footballTeamFeature(
       answer,
       team:
         team.name,
-      form
+      form,
+      source: "ESPN public scoreboard"
     };
   } catch (error) {
     console.error(

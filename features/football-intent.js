@@ -14,6 +14,5 @@ export function isFootballPredictionProcessQuestion(message = "") {
   const text = String(message).toLowerCase().replace(/\\s+/g, " ").trim();
   const asksForExplanation = /\\b(?:how (?:do|does|would|can|will)|explain|describe|walk me through|what (?:is|are) the (?:process|method|approach|steps|criteria))\\b/i.test(text);
   const asksAboutResearch = /\\b(?:research|verify|verification|evidence|sources|data|process|method|approach|criteria|steps)\\b/i.test(text);
-  const namesSpecificMatch = /\\b(?:vs?\\.?|versus|against)\\b/i.test(text) || /\\bbetween\\b.+\\band\\b/i.test(text);
-  return asksForExplanation && asksAboutResearch && !namesSpecificMatch;
+  return asksForExplanation && asksAboutResearch;
 }

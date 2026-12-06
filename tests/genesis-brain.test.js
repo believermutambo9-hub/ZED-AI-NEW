@@ -270,6 +270,63 @@ test("Zed returns GENESIS Oracle forecast scenarios in the final prediction answ
   assert.match(result.answer, /Confirmed starting lineups not yet available/);
 });
 
+test("Zed renders a forecast only from GENESIS-returned research-assisted verified evidence", async () => {
+  const client = createGenesisBrainClient({
+    token: "test-only-secret",
+    fetchImpl: async (url) => {
+      if (url.endsWith("/api/brain/status")) {
+        return new Response(JSON.stringify({ modules: [], capabilities: [], tools: [], integrations: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      return new Response(JSON.stringify({
+        status: "completed",
+        output: "Research-assisted forecast.",
+        oracleDetails: {
+          scenarios: [{ outcome: "Home win", probability: 0.58, impact: "medium" }],
+          overallConfidence: 0.67,
+          risks: [],
+          footballEvidence: {
+            predictionAvailable: true,
+            match: {
+              homeTeam: "Arsenal",
+              awayTeam: "Chelsea",
+              competition: "Premier League",
+              kickoffTime: "2026-12-10T20:00:00Z"
+            },
+            evidence: {
+              provider: "GENESIS preflight via Zed structured football lookups",
+              sources: ["ESPN public scoreboard", "ESPN public fixtures"],
+              teamSamples: { home: 5, away: 6 },
+              home: { form: ["W", "D", "W", "L", "W"] },
+              away: { form: ["D", "W", "L", "W", "D"] },
+              injuriesChecked: false,
+              lineupsChecked: false,
+              marketOdds: null
+            },
+            missingInputs: []
+          }
+        },
+        verification: { passed: true }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+  const result = await client.dispatch({
+    prompt: "Use verified football research before forecasting.",
+    userId: "firebase-user-123",
+    payload: {
+      predictionIntent: true,
+      footballEvidence: { predictionAvailable: false, match: { homeTeam: "Arsenal", awayTeam: "Chelsea" } }
+    }
+  });
+  assert.match(result.answer, /Zed match forecast/);
+  assert.match(result.answer, /Fixture: Arsenal vs Chelsea/);
+  assert.match(result.answer, /Home 5 completed matches; Away 6 completed matches/);
+  assert.equal(result.predictionCard.fixture.homeTeam, "Arsenal");
+  assert.equal(result.predictionCard.evidence.homeSamples, 5);
+});
+
 test("Zed clearly reports a withheld Zed football prediction", async () => {
   const client = createGenesisBrainClient({
     token: "test-only-secret",

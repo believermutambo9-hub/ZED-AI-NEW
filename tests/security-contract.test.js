@@ -842,7 +842,7 @@ test("GENESIS owns football predictions and receives evidence rather than legacy
   assert.match(server, /No verified upcoming fixture could be resolved/);
   assert.match(server, /GENESIS must not issue a match prediction/);
   assert.match(server, /if \(footballDataRequest && footballMode !== "prediction" && !footballNewsRequest\)/);
-  assert.match(server, /const isFootballPrediction = footballPredictionIntent \|\| footballMode === "prediction"/);
+  assert.match(server, /const isFootballPrediction = !footballPredictionProcessQuestion && \(footballPredictionIntent \|\| footballMode === "prediction"\)/);
   assert.match(server, /getFootballRequestType\(query\) === "prediction"/);
   assert.match(server, /Prediction requests must use the structured football evidence supplied to GENESIS/);
   assert.equal(getFootballRequestType("Predict Arsenal vs Chelsea"), "prediction");

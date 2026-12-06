@@ -26,5 +26,7 @@ jobs:
           node-version: 26.13.1
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Run syntax checks and tests
+      - name: Run syntax checks and Zed tests
         run: npm test
+      - name: Run GENESIS brain tests
+        run: npm test --prefix brain

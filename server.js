@@ -1714,16 +1714,6 @@ app.get(
 
       apiFootballEnabled:
         getFootballIntelligenceStatus().apiFootballEnabled,
-
-      webSearch:
-        true,
-
-      searchProviders:
-        getSearchProviderStatus().map(({ id, label, enabled }) => ({ id, label, enabled })),
-
-      newsIntelligence:
-        true,
-
       memory:
         memoryStatus,
 
@@ -3237,7 +3227,7 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
         footballMode === "prediction"
           ? "Unified football prediction rule: GENESIS Prediction module is the only engine allowed to calculate and issue football forecasts. Use the structured footballEvidence payload first. If incomplete, use the registered read-only zed_football_lookup action to retrieve the exact upcoming fixture and structured recent-form summaries. Only verified structured football-provider evidence can satisfy the fixture and five-completed-match requirements. No external web-search fallback is connected. If the structured package and lookup both fail, withhold the forecast and state the missing inputs. If the gate passes, use only GENESIS Prediction module's generated scenarios and matchup analysis. Do not average competing provider predictions or convert unverified reports into numerical adjustments. Clearly disclose missing or conflicting evidence and whether bookmaker odds were available."
           : footballUsed
-            ? "Football evidence rule: prioritize verified structured fixture, score and competition data; use web search for current context and distinguish confirmed reports from rumours."
+             ? "Football evidence rule: use verified structured fixture, score and competition data only. External search is disconnected; do not invent current team news or rumours."
             : "",
         liveDataEvidence
           ? `Live weather and exchange-rate evidence:\n${liveDataEvidence}\nUse the supplied provider, date/time and values accurately. Rates are reference rates, not guaranteed cash-market or bank prices. Do not guess missing values or locations.`
@@ -3245,11 +3235,9 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
         externalResearchUnavailable
           ? "External research search is currently disconnected from Zed. Do not claim to search, browse, verify online sources, or provide current headlines or links from a live search. Tell the user briefly that external search is not connected yet. You may still use verified structured football data or live weather/currency data supplied separately."
           : "",
-        newsIntelligence ? `Football news intelligence guidance:\n${newsIntelligence}` : "",
-        currentInformation ? `Current-information guidance:\n${currentInformation}` : "",
         isFootballPrediction
           ? "Football prediction accuracy is strict. GENESIS Prediction module is the sole source allowed to calculate match forecasts. Never use ACE-generated predictions, prior assistant predictions, or web commentary as forecast values. The structured footballEvidence payload is source evidence, not a prediction. Respect the Prediction module's verified-evidence gate. When the supplied structured footballEvidence is incomplete, use successful registered zed_football_lookup actions to verify the exact future fixture and at least five completed matches for each team before the gate runs. Only structured host-tool evidence can satisfy this alternate path; raw search snippets and unverified reports cannot. If both evidence paths fail, issue no numerical forecast and state the missing inputs. If the gate passes, use only probabilities and scenario outputs actually returned by GENESIS Prediction module; do not calculate, adjust, round, or reconstruct probabilities yourself. Show 1X2 only if GENESIS returns explicit home/draw/away scenarios; show scorelines only if GENESIS returns them; show expected goals only if GENESIS returns explicit estimates, labelled as model estimates rather than measured xG. Show bookmaker odds only when current odds are present in the evidence. Distinguish GENESIS model estimates from bookmaker market probabilities. List provider/source names, team sample counts, retrieval time when available, injury/lineup check status and evidence gaps. Treat search snippets as leads only. Page-retrieved, readable, headline-matched excerpts from trusted football publishers may satisfy the alternate evidence route only when GENESIS returns a structured future fixture and five recent results per team that pass the Prediction module's exact-source, date, score and team checks. If sources conflict, explain the conflict and withhold affected claims. Never invent a fixture, kickoff, venue, team form, injury, odds, score or probability. Keep the answer compact and results-focused. If predictionAvailable=false, reply with a short 'Prediction withheld' status and the specific missing evidence. If predictionAvailable=true, use only fields actually returned by GENESIS in this order: Fixture; supported scenarios/probabilities; expected goals if returned; scorelines if returned; confidence; evidence gaps. Omit unavailable fields. Do not print raw URLs or generic search-result links."
-          : "Football accuracy: use verified football data for scores, results, fixtures, standings and match statistics. Use supplied web evidence for injuries, transfers and club news. Never invent players, scores, dates or outcomes.",
+           : "Football accuracy: use verified football data for scores, results, fixtures, standings and match statistics. External search is disconnected; never invent current injuries, transfers, club news, players, scores, dates or outcomes.",
         "Memory accuracy: use supplied long-term memory naturally for relevant personal context. Do not invent memories or claim to remember details that are not supplied.",
         `Latest user request:\n${userMessage}`,
         fileContext
@@ -3296,7 +3284,6 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
             mode: isFootballPrediction ? "fast" : "balanced",
             targetModules: selectGenesisTargetModules(userMessage, {
               isFootballPrediction,
-              hasSearchEvidence: Boolean(searchData?.results?.length),
               hasAttachments: Boolean(uploadedFile)
             }),
             payload: isFootballPrediction ? {

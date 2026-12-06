@@ -34,6 +34,7 @@ import {
 
 import { webSearch, isDirectArticleUrl, extractDomain, getSearchProviderStatus } from "./web-search.js";
 import { detectLiveDataIntent, getLiveDataForMessage, formatLiveDataEvidence } from "./features/live-data.js";
+import { isFootballPredictionProcessQuestion } from "./features/football-intent.js";
 
 import {
   buildCurrentInformationPrompt
@@ -3195,7 +3196,10 @@ app.post(
 
       const footballDataRequest = shouldUseFootballData(userMessage);
       const footballNewsRequest = isFootballNewsRequest(userMessage);
-      const footballPredictionIntent = footballDataRequest &&
+      // Explanations of the research method are not requests for a live forecast.
+      const footballPredictionProcessQuestion = isFootballPredictionProcessQuestion(userMessage);
+      const footballPredictionIntent = !footballPredictionProcessQuestion &&
+        footballDataRequest &&
         /\b(analy[sz]e|analysis|predict|prediction|forecast)\b/i.test(userMessage) &&
         /\b(next|upcoming|scheduled|fixture|match|game)\b/i.test(userMessage);
 
@@ -3256,7 +3260,7 @@ app.post(
       const liveDataIntent = detectLiveDataIntent(userMessage);
       const isFootballNews = footballNewsRequest;
       const isFootballRequest = footballDataRequest || isFootballNews;
-      const isFootballPrediction = footballPredictionIntent || footballMode === "prediction";
+      const isFootballPrediction = !footballPredictionProcessQuestion && (footballPredictionIntent || footballMode === "prediction");
 
       if (
         (

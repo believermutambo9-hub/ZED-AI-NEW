@@ -1212,7 +1212,7 @@ async function runSearchVariant(
       : searchBingWeb(query));
   }
 
-  // The dedicated Zed search service runs once for the primary query; local providers remain fallbacks.\n  if (includeKeyedProviders) {\n    searches.push(searchZedWebService(query, { recentRequest: options?.recentRequest, todayRequest: /\\b(today|published today)\\b/i.test(query), newsRequest }));\n  }\n\n  // Keyed providers run only for the primary query. Non-primary rewrites use
+  // The dedicated Zed search service runs once for the primary query; local providers remain fallbacks.\n  if (includeKeyedProviders) {\n    searches.push(searchZedWebService(query, { recentRequest, todayRequest, newsRequest }));\n  }\n\n  // Keyed providers run only for the primary query. Non-primary rewrites use
   // one fallback source each, avoiding the previous 20-40 request burst.
   if (includeKeyedProviders) {
     searches.push(

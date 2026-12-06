@@ -22,7 +22,7 @@ const aiInstructions = await readFile(new URL("../features/ai-instructions.js", 
 test("Gemini Live setup omits unsupported toolConfig and retains the Zed chat function", async () => {
   const serverSource = await readFile(new URL("../server.js", import.meta.url), "utf8");
   const voiceSource = await readFile(new URL("../voice-mode.js", import.meta.url), "utf8");
-  assert.doesNotMatch(serverSource, /toolConfig:\s*\{/);
+  assert.doesNotMatch(serverSource, /toolConfig:const isFootballPrediction = !footballPredictionProcessQuestion && (footballPredictionIntent || footballMode === "prediction")s*\{/);
   assert.doesNotMatch(voiceSource, /toolConfig:\s*\{/);
   assert.match(serverSource, /functionDeclarations:\s*\[\{[\s\S]{0,120}name:\s*"zed_chat"/);
   assert.match(voiceSource, /functionDeclarations:\s*\[\{[\s\S]{0,120}name:\s*"zed_chat"/);

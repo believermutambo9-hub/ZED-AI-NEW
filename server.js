@@ -3078,7 +3078,7 @@ app.post(
 
       // Zed's integrated football analysis handles next-fixture predictions. Do not call the older
       // ESPN-only team endpoint first; that endpoint currently returns 403 on staging.
-      // Football headlines are web-research requests, not scoreboard requests.
+      // Football headlines are external-research requests; the search connection is currently disconnected.
       if (footballDataRequest && footballMode !== "prediction" && !footballNewsRequest) {
         try {
           const team = detectFootballTeam(userMessage);

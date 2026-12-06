@@ -34,7 +34,6 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
           }],
           tools: [
             { name: "verified_research", description: "Research using verified sources.", domain: "research", tags: ["search"], parameters: { query: { type: "string", required: true } } },
-            { name: "zed_web_search", description: "Search Zed's configured web providers.", domain: "research", tags: ["web", "search"], parameters: { query: { type: "string", required: true } }, requiredPermissions: ["network:search"] }
           ],
           integrations: [{
             id: "google_workspace",
@@ -77,8 +76,8 @@ test("Zed runtime client sends Zed prompts through the authenticated brain dispa
   assert.equal(captured.body.payload.genesisCapabilityContext.capabilities.length, 2);
   assert.equal(captured.body.payload.genesisCapabilityContext.capabilities[0].available, true);
   assert.equal(captured.body.payload.genesisCapabilityContext.capabilities[1].boundary, "permission_required");
+  assert.equal(captured.body.payload.genesisCapabilityContext.tools.length, 1);
   assert.equal(captured.body.payload.genesisCapabilityContext.tools[0].name, "verified_research");
-  assert.equal(captured.body.payload.genesisCapabilityContext.tools[1].requiredPermissions.includes("network:search"), true);
   assert.equal(captured.body.payload.genesisCapabilityContext.integrations[0].configured, false);
   assert.equal(captured.body.payload.genesisCapabilityContext.integrations[0].id, "google_workspace");
   assert.match(captured.body.payload.zedFullPrompt, /GENESIS has its live capability and integration status/);

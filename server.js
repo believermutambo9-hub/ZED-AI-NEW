@@ -317,7 +317,10 @@ app.post("/internal/genesis/tools/:toolName", async (req, res) => {
     switch (toolName) {
       case "zed_web_search": {
         if (!query) return res.status(400).json({ ok: false, error: "A search query is required." });
-        const data = await webSearch(query);
+        // GENESIS uses this tool for evidence gathering, not just discovery.
+        // Always retrieve and headline-match publisher pages; historical football
+        // results must not be discarded by the current-news seven-day filter.
+        const data = await webSearch(query, { verifyPages: true });
         result = {
           query: data?.query || query,
           ok: data?.ok !== false,

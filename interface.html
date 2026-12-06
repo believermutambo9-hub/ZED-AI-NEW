@@ -37,7 +37,7 @@
   <link rel="stylesheet" href="interface-stage2-layout.css?v=20261203-stage2-layout-1">
   <link rel="stylesheet" href="interface-stage3-chat.css?v=20261203-stage3-chat-1">
   <link rel="stylesheet" href="interface-stage4-voice.css?v=20261204-stage4-voice-1">
-  <link rel="stylesheet" href="interface-stage5-mobile.css?v=20261204-stage5-mobile-1">
+  <link rel="stylesheet" href="interface-stage5-mobile.css?v=20261204-stage5-mobile-1">\n  <link rel="stylesheet" href="zed-football-first.css?v=20261204-1">
 </head>
 
 <body>
@@ -159,22 +159,34 @@
       ========================== -->
       <section class="chat-area">
 
-        <!-- Welcome -->
-        <div
-          class="welcome"
-          id="welcome"
-        >
-
-          <div class="welcome-logo" aria-label="Zed" role="img"></div>
-          <h1>Zed</h1>
-          <p class="welcome-subtitle">Try asking about:</p>
-          <div class="welcome-actions" aria-label="Suggested prompts">
-            <button type="button" data-zed-prompt="Explain the concept of minimalism in design">Explain the concept of minimalism in design</button>
-            <button type="button" data-zed-prompt="Write a short poem about digital creativity">Write a short poem about digital creativity</button>
-            <button type="button" data-zed-prompt="Compare different approaches to solving a difficult problem">Compare different approaches to solving a difficult problem</button>
-            <button type="button" data-zed-prompt="Suggest ways to organise my digital workspace">Suggest ways to organise my digital workspace</button>
+        <!-- Football-first welcome dashboard. Existing IDs and prompt hooks are preserved. -->
+        <div class="welcome zed-football-home" id="welcome">
+          <div class="zed-home-eyebrow"><span class="zed-live-indicator"></span> FOOTBALL INTELLIGENCE WORKSPACE</div>
+          <div class="zed-home-heading">
+            <div>
+              <p class="zed-home-overline">WELCOME TO ZED</p>
+              <h1>See the game<br><span>with more intelligence.</span></h1>
+              <p class="zed-home-intro">Ask questions, talk naturally, or explore a match. Every prediction should be backed by verified evidence — and clearly say when the evidence is not enough.</p>
+            </div>
+            <div class="zed-orbit-mark" aria-hidden="true"><span class="zed-orbit-ring zed-ring-one"></span><span class="zed-orbit-ring zed-ring-two"></span><span class="zed-orbit-core">Z</span></div>
           </div>
-
+          <div class="zed-home-section-head"><div><span class="zed-section-kicker">YOUR FOOTBALL DESK</span><h2>What would you like to explore?</h2></div><span class="zed-section-index">01 / 03</span></div>
+          <div class="zed-football-actions" aria-label="Football intelligence actions">
+            <button class="zed-action-card zed-action-primary" type="button" data-zed-prompt="Analyse this football match using verified fixture, team form, statistics and available team news. State the sources, evidence gaps and confidence: ">
+              <span class="zed-action-symbol">↗</span><span class="zed-action-label">MATCH ANALYSIS</span><strong>Break down a match</strong><small>Form, statistics, team news and the factors that matter.</small><span class="zed-card-cta">Analyse a match <b>→</b></span>
+            </button>
+            <button class="zed-action-card" type="button" data-zed-prompt="Give me the verified upcoming football fixtures and kickoff times for: ">
+              <span class="zed-action-symbol">▦</span><span class="zed-action-label">FIXTURE RESEARCH</span><strong>Explore fixtures</strong><small>Check upcoming games, competition and kickoff details.</small><span class="zed-card-cta">Explore fixtures <b>→</b></span>
+            </button>
+            <button class="zed-action-card" type="button" data-zed-prompt="Prepare an evidence-based football prediction for this fixture. Only provide markets supported by verified data, with probabilities, uncertainty and sources: ">
+              <span class="zed-action-symbol">◎</span><span class="zed-action-label">PREDICTION DESK</span><strong>Build a prediction</strong><small>Probabilities, supported markets and transparent confidence.</small><span class="zed-card-cta">Make a prediction <b>→</b></span>
+            </button>
+          </div>
+          <div class="zed-home-lower">
+            <div class="zed-evidence-note"><span class="zed-evidence-icon">✓</span><div><strong>Evidence before predictions</strong><p>Zed should never invent a fixture, statistic, injury update or probability. Missing evidence is stated clearly.</p></div></div>
+            <div class="zed-general-chat"><span class="zed-chat-pulse"></span><div><strong>More than football</strong><p>You can still chat, ask general questions, upload files and work with Zed normally.</p></div></div>
+          </div>
+          <div class="zed-home-footer"><span>ASK</span><i></i><span>ANALYSE</span><i></i><span>UNDERSTAND</span><i></i><span>DECIDE</span></div>
         </div>
 
         <!-- Conversation messages -->

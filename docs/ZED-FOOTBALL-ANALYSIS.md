@@ -5,7 +5,7 @@
 - Zed's existing ESPN integration remains available for worldwide fixtures, results, team and league context.
 - API-Football v3 supplies structured fixture-specific evidence when configured: team resolution, recent completed matches, form, head-to-head, injuries, lineups and bookmaker 1X2 odds.
 - External web search has been removed from Zed. Current team news, injuries, suspensions, manager updates and match previews are not retrieved until the chosen search service is connected again.
-- Zed combines the structured evidence in its football analysis. Web reports and Zed's ESPN output are attached as qualitative cross-checks; they are not silently converted into numerical probability adjustments.
+- Zed's football prediction flow uses structured football-provider evidence only. No external search sources are attached or used to fill missing evidence.
 - Missing or conflicting evidence is disclosed. No fake fixture date, competition, odds, injury status or lineup is created.
 
 ## Secure configuration

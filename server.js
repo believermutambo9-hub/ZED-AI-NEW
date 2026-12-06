@@ -3058,21 +3058,21 @@ app.post(
       // Explanations of the research method are not requests for a live forecast.
       const footballPredictionProcessQuestion = isFootballPredictionProcessQuestion(userMessage);
       const footballPredictionIntent = !footballPredictionProcessQuestion &&
+        footballDataRequest &&
+        /\b(analy[sz]e|analysis|predict|prediction|forecast)\b/i.test(userMessage) &&
+        /\b(next|upcoming|scheduled|fixture|match|game)\b/i.test(userMessage);
       const liveDataIntent = detectLiveDataIntent(userMessage);
       const isFootballNews = footballNewsRequest;
       const isFootballRequest = footballDataRequest || isFootballNews;
       const externalResearchRequest = isExternalResearchRequest(userMessage);
-      const isFootballPrediction = !footballPredictionProcessQuestion && (footballPredictionIntent || footballMode === "prediction");
       const externalResearchUnavailable = externalResearchRequest ||
         isFootballNews ||
         (!isFootballRequest && isCurrentInformationQuestion(userMessage) &&
           !liveDataIntent.weatherLocation && !liveDataIntent.currency && !liveDataIntent.needsLocation);
-        footballDataRequest &&
-        /\b(analy[sz]e|analysis|predict|prediction|forecast)\b/i.test(userMessage) &&
-        /\b(next|upcoming|scheduled|fixture|match|game)\b/i.test(userMessage);
 
       let footballUsed = footballDataRequest || footballNewsRequest;
       let footballMode = footballDataRequest && !footballNewsRequest ? getFootballRequestType(userMessage) : null;
+      const isFootballPrediction = !footballPredictionProcessQuestion && (footballPredictionIntent || footballMode === "prediction");
       let footballData = "";
       let footballPredictionEvidence = null;
 
@@ -3236,8 +3236,8 @@ The user attached "${uploadedFile.fileName}" (${uploadedFile.mimeType}). Inspect
           ? "External research search is currently disconnected from Zed. Do not claim to search, browse, verify online sources, or provide current headlines or links from a live search. Tell the user briefly that external search is not connected yet. You may still use verified structured football data or live weather/currency data supplied separately."
           : "",
         isFootballPrediction
-          ? "Football prediction accuracy is strict. GENESIS Prediction module is the sole source allowed to calculate match forecasts. Never use ACE-generated predictions, prior assistant predictions, or web commentary as forecast values. The structured footballEvidence payload is source evidence, not a prediction. Respect the Prediction module's verified-evidence gate. When the supplied structured footballEvidence is incomplete, use successful registered zed_football_lookup actions to verify the exact future fixture and at least five completed matches for each team before the gate runs. Only structured host-tool evidence can satisfy this alternate path; raw search snippets and unverified reports cannot. If both evidence paths fail, issue no numerical forecast and state the missing inputs. If the gate passes, use only probabilities and scenario outputs actually returned by GENESIS Prediction module; do not calculate, adjust, round, or reconstruct probabilities yourself. Show 1X2 only if GENESIS returns explicit home/draw/away scenarios; show scorelines only if GENESIS returns them; show expected goals only if GENESIS returns explicit estimates, labelled as model estimates rather than measured xG. Show bookmaker odds only when current odds are present in the evidence. Distinguish GENESIS model estimates from bookmaker market probabilities. List provider/source names, team sample counts, retrieval time when available, injury/lineup check status and evidence gaps. Treat search snippets as leads only. Page-retrieved, readable, headline-matched excerpts from trusted football publishers may satisfy the alternate evidence route only when GENESIS returns a structured future fixture and five recent results per team that pass the Prediction module's exact-source, date, score and team checks. If sources conflict, explain the conflict and withhold affected claims. Never invent a fixture, kickoff, venue, team form, injury, odds, score or probability. Keep the answer compact and results-focused. If predictionAvailable=false, reply with a short 'Prediction withheld' status and the specific missing evidence. If predictionAvailable=true, use only fields actually returned by GENESIS in this order: Fixture; supported scenarios/probabilities; expected goals if returned; scorelines if returned; confidence; evidence gaps. Omit unavailable fields. Do not print raw URLs or generic search-result links."
-           : "Football accuracy: use verified football data for scores, results, fixtures, standings and match statistics. External search is disconnected; never invent current injuries, transfers, club news, players, scores, dates or outcomes.",
+          ? "Football prediction accuracy is strict. GENESIS Prediction module is the only source allowed to calculate match forecasts. Use the structured footballEvidence payload and successful zed_football_lookup actions as the only evidence sources. Never use ACE-generated predictions or prior assistant predictions. Respect the verified-evidence gate: require the exact future fixture and at least five completed matches for each team. If the gate fails, issue no numerical forecast and state the missing inputs. If it passes, use only probabilities and scenarios returned by GENESIS; do not calculate, adjust, round, or reconstruct them. Show 1X2, scorelines and expected goals only when GENESIS explicitly returns them. Show bookmaker odds only when current odds are present in the evidence. Distinguish model estimates from bookmaker market probabilities. Disclose team sample counts, retrieval time, injury/lineup check status and evidence gaps. Never invent fixtures, kickoff times, venue, form, injuries, odds, scores or probabilities. Keep the answer compact and results-focused."
+          : "Football accuracy: use verified football data for scores, results, fixtures, standings and match statistics. External search is disconnected; never invent current injuries, transfers, club news, players, scores, dates or outcomes.",
         "Memory accuracy: use supplied long-term memory naturally for relevant personal context. Do not invent memories or claim to remember details that are not supplied.",
         `Latest user request:\n${userMessage}`,
         fileContext

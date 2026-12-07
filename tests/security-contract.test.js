@@ -732,7 +732,7 @@ test("sidebar open and close operations synchronize accessibility attributes", (
 test("health endpoint reports the public app name and safe provider readiness", () => {
   assert.match(server, /service:\s*"zed"/);
   assert.match(server, /apiFootball:\s*Boolean\(process\.env\.API_FOOTBALL_KEY \|\| process\.env\.RAPIDAPI_KEY\)/);
-  assert.doesNotMatch(server, /getSearchProviderStatus|searchProviders|zed_web_search|zed_news_search/);
+  assert.doesNotMatch(server, /getSearchProviderStatus|searchProviders/);
 });
 
 
@@ -912,17 +912,18 @@ test("chat message pane supports touch scrolling on mobile browsers", () => {
 });
 
 
-test("GENESIS provider status reports football integrations without web search", () => {
+test("GENESIS provider status reports football and authenticated external search integrations", () => {
   assert.match(server, /intelligence: getFootballIntelligenceStatus\(\)/);
   assert.match(server, /configuredProviders: getFootballProviderStatus\(\)/);
-  assert.doesNotMatch(server, /getSearchProviderStatus|zed_web_search|zed_news_search|searchProviders/);
+  assert.match(server, /webSearch: getExternalSearchServiceStatus\(\)/);
 });
 
-test("external research is explicitly disconnected and no search routes remain", () => {
-  assert.match(server, /status: "external_search_disconnected"/);
-  assert.match(server, /External research search is currently disconnected from Zed/);
+test("external research uses the private authenticated host bridge and reports disconnected fallback", () => {
+  assert.match(server, /external_search_disconnected/);
+  assert.match(server, /getExternalSearchServiceStatus\(\)\.configured/);
+  assert.match(server, /case "zed_web_search"|case "zed_news_search"/);
+  assert.match(server, /case "zed_football_intel_search"/);
   assert.doesNotMatch(server, /from "\.\/web-search\.js"/);
-  assert.doesNotMatch(server, /case "zed_web_search"|case "zed_news_search"/);
   assert.match(app, /id="zedExternalResearch"/);
   assert.match(app, /Not connected/);
 });

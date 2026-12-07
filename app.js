@@ -1024,7 +1024,7 @@ function renderSettingsPage(page) {
           <span id="zedIntelligenceAssistant" class="settings-status" role="status">Checking…</span>
         </div>
         <div class="settings-row">
-          <div><div class="settings-label">External research</div><div class="settings-help">Your chosen search connection has been removed and is awaiting reconnection.</div></div>
+          <div><div class="settings-label">External research</div><div class="settings-help">Live web research is available when the secure search service is configured.</div></div>
           <span id="zedExternalResearch" class="settings-status" role="status">Not connected</span>
         </div>
       </div>

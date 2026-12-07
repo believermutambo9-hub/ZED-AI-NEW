@@ -912,17 +912,18 @@ test("chat message pane supports touch scrolling on mobile browsers", () => {
 });
 
 
-test("GENESIS provider status reports football integrations without web search", () => {
+test("GENESIS provider status reports football and authenticated external search integrations", () => {
   assert.match(server, /intelligence: getFootballIntelligenceStatus\(\)/);
   assert.match(server, /configuredProviders: getFootballProviderStatus\(\)/);
-  assert.doesNotMatch(server, /getSearchProviderStatus|zed_web_search|zed_news_search|searchProviders/);
+  assert.match(server, /webSearch: getExternalSearchServiceStatus\(\)/);
 });
 
-test("external research is explicitly disconnected and no search routes remain", () => {
+test("external research uses the private authenticated host bridge and reports disconnected fallback", () => {
   assert.match(server, /status: "external_search_disconnected"/);
-  assert.match(server, /External research search is currently disconnected from Zed/);
+  assert.match(server, /getExternalSearchServiceStatus\(\)\.configured/);
+  assert.match(server, /case "zed_web_search"|case "zed_news_search"/);
+  assert.match(server, /case "zed_football_intel_search"/);
   assert.doesNotMatch(server, /from "\.\/web-search\.js"/);
-  assert.doesNotMatch(server, /case "zed_web_search"|case "zed_news_search"/);
   assert.match(app, /id="zedExternalResearch"/);
   assert.match(app, /Not connected/);
 });

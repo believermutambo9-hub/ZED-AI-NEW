@@ -2170,9 +2170,12 @@ app.get("/api/settings/intelligence", async (req, res) => {
         checkedAt: genesisBrainReadiness.checkedAt || null
       },
       liveInformation: {
-        available: false,
-        enabledSources: 0,
-        status: "external_search_disconnected"
+        available: getExternalSearchServiceStatus().configured,
+        enabledSources: getExternalSearchServiceStatus().configured ? 1 : 0,
+        status: getExternalSearchServiceStatus().configured
+          ? "external_search_connected"
+          : "external_search_disconnected",
+        provider: getExternalSearchServiceStatus().provider
       }
     });
   } catch (error) {
